@@ -114,6 +114,12 @@ factor = (token (char '(') *> expr <* token (char ')'))
 - **`many` vs `some`:** `many p` succeeds on 0 matches (never fails); `some p` requires $\ge 1$ match (`nat` *must* use `some digit`, not `many digit`, otherwise `read ""` crashes!).
 - **Missing imports:** `Control.Applicative (Alternative(..))` is needed for `empty`, `<|>`, `many`, `some`.
 
+### Key Tricks for Today's Practice
+- **Signed integers (`int`):** Try `(char '-' *> (negate <$> nat)) <|> nat`—notice `<*` / `*>` keeps only the parsed `nat`!
+- **Left-associativity in 6 lines (`chainl1`):** Parse the first operand `a <- p`, then loop in `rest a`: try parsing `(f, b)` via `op` and `p`, recurse `rest (f a b)`, and fall back to `<|> return a`. This handles `10 - 3 - 2 == (10 - 3) - 2 == 5` without left recursion!
+- **Returning an AST instead of `Int`:** Swap the operator constructors `(+)`/`(*)` inside `chainl1` for `Add`/`Mul`, and wrap `nat` with `Val <$> token nat`.
+- **Reusable `sepBy` combinator:** Write `sepBy p sep = ((:) <$> p <*> many (sep *> p)) <|> pure []` once—then comma-separated lists `[1, 2, 3]` and semicolon-separated `key=val` pairs both become 1-liners!
+
 ---
 
 ## 3. Practice Questions
@@ -135,5 +141,57 @@ factor = (token (char '(') *> expr <* token (char ')'))
 > parse (chainl1 (token nat) (token (char '-') *> pure (-))) "10 - 3 - 2"
 [(5,"")]
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **Signed Integer Parser (`int`):**
+   ```haskell
+   int :: Parser Int
+   int = (char '-' *> (negate <$> nat)) <|> nat
+
+   symbol :: String -> Parser String
+   symbol s = token (string s)
+   ```
+   *(All core `Parser`, `Functor`, `Applicative`, `Monad`, `Alternative`, `sat`, `char`, `string`, `nat`, `token` definitions are in Section 2.)*
+2. **Left-Associative Arithmetic with `-` and `/` (`chainl1`):**
+   ```haskell
+   chainl1 :: Parser a -> Parser (a -> a -> a) -> Parser a
+   chainl1 p op = p >>= rest
+     where
+       rest a = (do f <- op; b <- p; rest (f a b)) <|> return a
+
+   expr, term, factor :: Parser Int
+   expr   = chainl1 term   ((symbol "+" *> pure (+)) <|> (symbol "-" *> pure (-)))
+   term   = chainl1 factor ((symbol "*" *> pure (*)) <|> (symbol "/" *> pure div))
+   factor = (symbol "(" *> expr <* symbol ")") <|> token int
+   ```
+3. **Parse into an `Expr` AST:**
+   ```haskell
+   data Expr = Val Int | Add Expr Expr | Mul Expr Expr deriving (Show, Eq)
+
+   pExpr, pTerm, pFactor :: Parser Expr
+   pExpr   = chainl1 pTerm (symbol "+" *> pure Add)
+   pTerm   = chainl1 pFactor (symbol "*" *> pure Mul)
+   pFactor = (symbol "(" *> pExpr <* symbol ")") <|> (Val <$> token nat)
+   ```
+4. **Structured Data Parsers (`sepBy`):**
+   ```haskell
+   import Data.Char (isLower)
+
+   sepBy :: Parser a -> Parser sep -> Parser [a]
+   sepBy p sep = ((:) <$> p <*> many (sep *> p)) <|> pure []
+
+   intListP :: Parser [Int]
+   intListP = symbol "[" *> sepBy (token int) (symbol ",") <* symbol "]"
+
+   ident :: Parser String
+   ident = token (some (sat isLower))
+
+   kvPairsP :: Parser [(String, Int)]
+   kvPairsP = sepBy ((,) <$> ident <* symbol "=" <*> token int) (symbol ";")
+   ```
 
 </details>

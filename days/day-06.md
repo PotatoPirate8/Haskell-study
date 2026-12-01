@@ -63,6 +63,12 @@ data Student = Student
 - **Trying `newtype` with 2 fields or 2 constructors:** `newtype Pair = Pair Int Int` fails to compile—use `data`.
 - **Forgetting `deriving (Show)`:** Without `Show`, GHCi cannot print values of your new type.
 
+### Key Tricks for Today's Practice
+- **Peano recursion on `Nat`:** Multiply `m * n` by thinking "`(m + 1) * n = n + (m * n)`", so `multNat (Succ m) n = addNat n (multNat m n)`. Guard `int2nat` with `n <= 0 = Zero` so negative numbers terminate.
+- **`Either String` short-circuiting:** Use `do` (or `(<$>)`/`(<*>)`) in `evalSafe` so a `Left "division by zero"` inside a subexpression propagates automatically without manual `case` nesting.
+- **Mirroring `[a]` in `List a`:** Every list function (`map`, `++`, conversions) maps `[]` $\leftrightarrow$ `Nil` and `(:)` $\leftrightarrow$ `Cons`.
+- **Wrapping `newtype` units:** Pattern-match `(C c)` in `toFahrenheit` and wrap the result in `F (...)` so the compiler blocks mixing raw `Double`s with `Celsius`.
+
 ---
 
 ## 3. Practice Questions
@@ -89,5 +95,74 @@ Left "division by zero"
 > evalSafe (Div (Val 10) (Val 2))
 Right 5
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **Natural Numbers (`Nat`):**
+   ```haskell
+   data Nat = Zero | Succ Nat deriving (Show, Eq)
+
+   nat2int :: Nat -> Int
+   nat2int Zero     = 0
+   nat2int (Succ n) = 1 + nat2int n
+
+   int2nat :: Int -> Nat
+   int2nat n
+     | n <= 0    = Zero
+     | otherwise = Succ (int2nat (n - 1))
+
+   addNat :: Nat -> Nat -> Nat
+   addNat Zero     n = n
+   addNat (Succ m) n = Succ (addNat m n)
+
+   multNat :: Nat -> Nat -> Nat
+   multNat Zero     _ = Zero
+   multNat (Succ m) n = addNat n (multNat m n)
+   ```
+2. **Safe Arithmetic with `Either`:**
+   ```haskell
+   data Expr = Val Int | Add Expr Expr | Div Expr Expr deriving (Show, Eq)
+
+   evalSafe :: Expr -> Either String Int
+   evalSafe (Val n)   = Right n
+   evalSafe (Add l r) = (+) <$> evalSafe l <*> evalSafe r
+   evalSafe (Div l r) = do
+     a <- evalSafe l
+     b <- evalSafe r
+     if b == 0 then Left "division by zero" else Right (a `div` b)
+   ```
+3. **Custom List Type:**
+   ```haskell
+   data List a = Nil | Cons a (List a) deriving (Show, Eq)
+
+   toList :: [a] -> List a
+   toList []     = Nil
+   toList (x:xs) = Cons x (toList xs)
+
+   fromList :: List a -> [a]
+   fromList Nil         = []
+   fromList (Cons x xs) = x : fromList xs
+
+   mapList :: (a -> b) -> List a -> List b
+   mapList _ Nil         = Nil
+   mapList f (Cons x xs) = Cons (f x) (mapList f xs)
+
+   appendList :: List a -> List a -> List a
+   appendList Nil         ys = ys
+   appendList (Cons x xs) ys = Cons x (appendList xs ys)
+   ```
+4. **`newtype` Practice:**
+   ```haskell
+   newtype Celsius    = C Double deriving (Show, Eq)
+   newtype Fahrenheit = F Double deriving (Show, Eq)
+
+   toFahrenheit :: Celsius -> Fahrenheit
+   toFahrenheit (C c) = F (c * 9 / 5 + 32)
+   -- Passing 100.0 directly to toFahrenheit fails to typecheck:
+   -- Couldn't match expected type 'Celsius' with actual type 'Double'
+   ```
 
 </details>

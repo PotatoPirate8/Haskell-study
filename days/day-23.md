@@ -100,6 +100,12 @@ mx >>= \x -> let z = x + 1 in return z
 - **Writing `Monad` without `Functor` and `Applicative`:** Modern GHC enforces the **Functor–Applicative–Monad (FAM)** hierarchy (`Functor m => Applicative m => Monad m`). Always write all three instances!
 - **Forgetting `return` wraps a value:** Inside `do`, the last line must have type `m b`, not `b`.
 
+### Key Tricks for Today's Practice
+- **Desugaring `do` line-by-line:** Each `x <- e` becomes `e >>= \x -> ...`, and the final line stays an expression of type `m b`.
+- **Counter in `State Int` (`fresh` + `relabel`):** `fresh` reads `n <- get`, writes `put (n + 1)`, and returns `n`. Then `relabel` uses `Applicative` style: `Leaf <$> fresh` and `Node <$> relabel l <*> relabel r` (threads state left-to-right automatically!).
+- **Guarded backtracking in `[]`:** `guard cond` (from `Control.Monad`) produces `[()]` if `True` and `[]` if `False`, pruning invalid branches in list `do`-blocks.
+- **Expression Monad = Substitution:** Think of `Expr a` as an expression with holes of type `a` (`Var a`). Then `(>>=) :: Expr a -> (a -> Expr b) -> Expr b` replaces every `Var x` with `f x`, leaves `Val n` alone, and recurses into `Add`.
+
 ---
 
 ## 3. Practice Questions
@@ -126,5 +132,65 @@ mx >>= \x -> let z = x + 1 in return z
 > example [1,3] [2,4]
 [(1,2),(1,4),(3,4)]
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **Desugaring Practice:**
+   ```haskell
+   example :: Ord a => [a] -> [a] -> [(a, a)]
+   example xs ys =
+     xs >>= \x ->
+     ys >>= \y ->
+     if x < y then return (x, y) else []
+   ```
+2. **Relabeling a Tree with `State`:**
+   ```haskell
+   data Tree a = Leaf a | Node (Tree a) (Tree a) deriving (Show, Eq)
+
+   fresh :: State Int Int
+   fresh = do
+     n <- get
+     put (n + 1)
+     return n
+
+   relabel :: Tree a -> State Int (Tree Int)
+   relabel (Leaf _)   = Leaf <$> fresh
+   relabel (Node l r) = Node <$> relabel l <*> relabel r
+   ```
+3. **List Monad Backtracking:**
+   ```haskell
+   import Control.Monad (guard)
+
+   rightTriangles :: [(Int, Int, Int)]
+   rightTriangles = do
+     c <- [1..20]
+     b <- [1..c]
+     a <- [1..b]
+     guard (a*a + b*b == c*c)
+     return (a, b, c)
+   ```
+4. **Monad for Expressions (Variable Substitution):**
+   ```haskell
+   data Expr a = Var a | Val Int | Add (Expr a) (Expr a) deriving (Show, Eq)
+
+   instance Functor Expr where
+     fmap f (Var x)   = Var (f x)
+     fmap _ (Val n)   = Val n
+     fmap f (Add l r) = Add (fmap f l) (fmap f r)
+
+   instance Applicative Expr where
+     pure = Var
+     Var f   <*> mx = fmap f mx
+     Val n   <*> _  = Val n
+     Add l r <*> mx = Add (l <*> mx) (r <*> mx)
+
+   instance Monad Expr where
+     Var x   >>= f = f x
+     Val n   >>= _ = Val n
+     Add l r >>= f = Add (l >>= f) (r >>= f)
+   ```
 
 </details>

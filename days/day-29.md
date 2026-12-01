@@ -27,6 +27,11 @@ In a computer-aided exam, panicking over a 15-line GHC error wastes huge amounts
 | `No instance for (Monad MyType)` or `No instance for (Applicative MyType)` | Forgot `Functor` or `Applicative` superclass instance | Implement `Functor` -> `Applicative` -> `Monad` |
 | `Non-exhaustive patterns in function ...` | Missing `[]`, `Empty`, `Nothing`, or fallback `_` case | Turn on `:set -Wall` and handle every constructor |
 
+### Key Tricks for Today's Practice
+- **Speed muscle memory (Drills 1–4):** Write all type signatures and `instance` headers *first*, then fill in equations top-to-bottom (`fmap` $\rightarrow$ `pure`/`<*>` $\rightarrow$ `>>=`).
+- **Desugaring `let` inside `do` (Drill 5):** `let s = x + y` inside `do` does **not** become `(>>=)`; it stays `let s = x + y in ...` inside the preceding lambda!
+- **Reading the *first* line of a GHC error (Drill 6):** Ignore the noise at the bottom—identify whether the mismatch is value vs list (`:` vs `++`), missing type annotation (`read`), missing constraint (`Eq a =>`), or column alignment (`let`/`in`).
+
 ---
 
 ## 3. Practice Questions (Timed Micro-Drills)
@@ -61,5 +66,60 @@ Run each drill with a stopwatch—aim to compile cleanly with `:set -Wall`:
 - `f2`: `read s` has ambiguous type; annotate `(read s :: Int)` or give `f2 :: String -> String` with explicit `read @Int s`.
 - `f3`: Needs `Eq a => [a] -> [a]`.
 - `f4`: Check indentation if tabs/spaces are mixed or `let`/`in` is inside a `do` block vs pure expression.
+
+</details>
+
+<details>
+<summary>Solutions (Drills 1–6)</summary>
+
+1. **Drill 1 (`Wrap` FAM Instances):**
+   ```haskell
+   newtype Wrap a = Wrap a deriving (Show, Eq)
+   instance Functor Wrap where
+     fmap f (Wrap x) = Wrap (f x)
+   instance Applicative Wrap where
+     pure = Wrap
+     Wrap f <*> Wrap x = Wrap (f x)
+   instance Monad Wrap where
+     Wrap x >>= f = f x
+   ```
+2. **Drill 2 (`Tree` & `foldTree`):**
+   ```haskell
+   data Tree a = Empty | Node a (Tree a) (Tree a) deriving (Show, Eq)
+
+   foldTree :: (a -> b -> b -> b) -> b -> Tree a -> b
+   foldTree _ v Empty        = v
+   foldTree f v (Node x l r) = f x (foldTree f v l) (foldTree f v r)
+
+   inorder :: Tree a -> [a]
+   inorder = foldTree (\x l r -> l ++ [x] ++ r) []
+   ```
+3. **Drill 3 (`TreeZipper`):**
+   See `Crumb`, `goLeft`, `goRight`, `goUp` in [Day 10](day-10.md).
+4. **Drill 4 (`Parser` Core):**
+   See `Parser`, `Functor`, `Applicative`, `Monad`, `Alternative`, `item`, `sat` in [Day 22](day-22.md).
+5. **Drill 5 (Desugaring `pairsCond`):**
+   ```haskell
+   pairsCond' :: Integral a => [a] -> [a] -> [(a, a)]
+   pairsCond' xs ys =
+     xs >>= \x ->
+     ys >>= \y ->
+     let s = x + y
+     in if even s then return (x, y) else []
+   ```
+6. **Drill 6 (Fixed Snippets):**
+   ```haskell
+   f1 :: a -> [a] -> [a]
+   f1 x xs = x : xs
+
+   f2 :: String -> String
+   f2 s = show (read s :: Int)
+
+   f3 :: Eq a => [a] -> [a]
+   f3 xs = [x | x <- xs, x == head xs]
+
+   f4 :: Int -> Int
+   f4 x = let y = x + 1 in y * 2
+   ```
 
 </details>

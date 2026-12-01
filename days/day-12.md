@@ -62,6 +62,13 @@ cycleGraph = n1
 - **Infinite recursion on cyclic graphs:** Forgetting the `visited` set in `dfs`, `bfs`, or `hasPath` causes stack overflow / non-termination on any cycle.
 - **Calling `show` on a tied-the-knot cyclic structure:** In GHCi, typing `cycleGraph` prints forever (`Ctrl+C` to stop). Write a bounded printer `takeDepth :: Int -> CNode a -> ...` or node-ID-based traversal instead.
 
+### Key Tricks for Today's Practice
+- **Stack vs. Queue = DFS vs. BFS:** In the worklist loop, `neighbors v g ++ vs` explores depth-first; `vs ++ neighbors v g` explores breadth-first.
+- **Simple paths (`allPaths`):** Track `visited` *only along the current path* (not globally!), so shared nodes in diamonds (`A->B->D` and `A->C->D`) can be revisited on different branches.
+- **3-color cycle detection (`hasCycle`):** Maintain *two* sets: `visiting` (active recursion stack—a back-edge here is a cycle!) and `visited` (completely finished nodes—skip without flagging a cycle).
+- **Tying the knot safely:** Give each `CNode` a unique `Int` ID and check `nid `elem` seen` before recursing into `nexts`.
+- **Dijkstra on small graphs:** Keep a frontier of `(cost, reversedPath)` pairs, pick the minimum cost via `minimumBy (comparing fst)`, skip already-settled nodes, and push `(dist + w, nxt : path)`.
+
 ---
 
 ## 3. Practice Questions
@@ -89,5 +96,100 @@ True
 > allPaths g 'A' 'D'
 [['A','B','D'],['A','C','D']]
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **Adjacency Graph Operations:**
+   ```haskell
+   type Graph a = [(a, [a])]
+
+   neighbors :: Eq a => a -> Graph a -> [a]
+   neighbors v g = maybe [] id (lookup v g)
+
+   bfs :: Eq a => Graph a -> a -> [a]
+   bfs g start = reverse (go [] [start])
+     where
+       go visited [] = visited
+       go visited (v:vs)
+         | v `elem` visited = go visited vs
+         | otherwise        = go (v : visited) (vs ++ neighbors v g)
+
+   hasPath :: Eq a => Graph a -> a -> a -> Bool
+   hasPath g start target = target `elem` bfs g start
+
+   allPaths :: Eq a => Graph a -> a -> a -> [[a]]
+   allPaths g start target = go [start] start
+     where
+       go visited curr
+         | curr == target = [[curr]]
+         | otherwise      =
+             [ curr : path
+             | nxt <- neighbors curr g
+             , nxt `notElem` visited
+             , path <- go (nxt : visited) nxt
+             ]
+
+   hasCycle :: Eq a => Graph a -> Bool
+   hasCycle g = any (\v -> fst (dfsCycle [] [] v)) (map fst g)
+     where
+       dfsCycle visiting visited v
+         | v `elem` visiting = (True, visited)
+         | v `elem` visited  = (False, visited)
+         | otherwise         =
+             let visiting' = v : visiting
+                 step (found, vis) u
+                   | found     = (True, vis)
+                   | otherwise = dfsCycle visiting' vis u
+                 (foundCycle, visAfter) = foldl step (False, visited) (neighbors v g)
+             in (foundCycle, v : visAfter)
+   ```
+2. **Tying the Knot:**
+   ```haskell
+   data CNode a = CNode Int a [CNode a]
+
+   cycle4 :: CNode String
+   cycle4 = n1
+     where
+       n1 = CNode 1 "A" [n2]
+       n2 = CNode 2 "B" [n3]
+       n3 = CNode 3 "C" [n4]
+       n4 = CNode 4 "D" [n1]
+
+   collectIDs :: CNode a -> [(Int, a)]
+   collectIDs root = reverse (snd (go [] [] root))
+     where
+       go seen acc (CNode nid val nexts)
+         | nid `elem` seen = (seen, acc)
+         | otherwise       = foldl (\(s, a) c -> go s a c) (nid : seen, (nid, val) : acc) nexts
+   ```
+3. **Weighted Graph (`shortestPath`):**
+   ```haskell
+   import Data.List (minimumBy)
+   import Data.Ord (comparing)
+
+   type WGraph a = [(a, [(a, Int)])]
+
+   shortestPath :: Eq a => WGraph a -> a -> a -> Maybe (Int, [a])
+   shortestPath g start target = dijkstra [] [(0, [start])]
+     where
+       wNeighbors v = maybe [] id (lookup v g)
+       dijkstra _ [] = Nothing
+       dijkstra visited frontier =
+         let best@(dist, path) = minimumBy (comparing fst) frontier
+             curr = head path
+             rest = filter (/= best) frontier
+         in if curr == target
+              then Just (dist, reverse path)
+              else if curr `elem` visited
+                then dijkstra visited rest
+                else let nexts = [ (dist + w, nxt : path)
+                                 | (nxt, w) <- wNeighbors curr
+                                 , nxt `notElem` visited
+                                 ]
+                     in dijkstra (curr : visited) (nexts ++ rest)
+   ```
 
 </details>

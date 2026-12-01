@@ -1,7 +1,7 @@
 # 30-Day Computer-Aided Haskell Exam Study Plan
 
 **Scope:** Weeks 1–10 (Haskell topics only; excludes Week 10 Java lambdas/closures and Weeks 11–12).  
-**Format:** 30 daily self-contained study guides, each containing **Reading Material**, **How It Works**, and **Practice Questions** with GHCi verification checks.
+**Format:** 30 daily self-contained study guides, each containing **Reading Material**, **How It Works** (with **Key Tricks for Today's Practice**), and **Practice Questions** with GHCi verification checks and collapsible **Solutions**.
 
 ---
 

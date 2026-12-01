@@ -53,6 +53,12 @@ Two critical conventions:
     - Applicative order (CBV) reduces $\Omega$ forever.
     - Normal order reduces $(\lambda x.\, y)\,\Omega \to_\beta y$ in 1 step!
 
+### Key Tricks for Today's Practice
+- **Parenthesizing quickly:** Wrap applications left-to-right first (`a b c` $\rightarrow$ `((a b) c)`), and keep everything after `λx.` inside the lambda's body until a closing `)` stops it.
+- **Same variable name in two subterms:** In `(λx. x y) (λy. x y)`, scopes don't leak sideways! Check free vs. bound *independently* inside each subterm—the left `x` is bound while the right `x` is free.
+- **The capture-avoidance reflex:** Before substituting `[x := arg]` into `λy. body`, check two questions: (1) is `y == x`? (stop—shadowed); (2) is `y ∈ FV(arg)`? If yes, **$\alpha$-rename `λy` to a fresh `λw` first**, then substitute.
+- **Always pick the leftmost-outermost redex for Normal Order:** If an outer `(λx. const) Ω` discards its argument, reduce it *before* touching `Ω`.
+
 ---
 
 ## 3. Practice Questions
@@ -77,5 +83,44 @@ Two critical conventions:
 - $\text{FV}(\lambda x.\, x\, (\lambda y.\, y\, x\, z)) = \{z\}$
 - $\text{FV}((\lambda x.\, x\, y)\, (\lambda y.\, x\, y)) = \{y, x\}$ (in left subterm $y$ is free; in right subterm $x$ is free!)
 - $(\lambda x.\, \lambda y.\, x\, y)\, (y\, z) \to_\alpha (\lambda x.\, \lambda w.\, x\, w)\, (y\, z) \to_\beta \lambda w.\, (y\, z)\, w$
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **Disambiguating Parentheses:**
+   - $\lambda x.\, \lambda y.\, x\, y\, z \equiv \lambda x.\, (\lambda y.\, ((x\, y)\, z))$
+   - $(\lambda x.\, x\, y)(\lambda z.\, z)\, w \equiv (((\lambda x.\, (x\, y))\, (\lambda z.\, z))\, w)$
+
+2. **Free & Bound Variables:**
+   - $\lambda x.\, x\, (\lambda y.\, y\, x\, z)$:
+     - Outer `x` (in `x (...)`) and inner `x` (in `y x z`) are **bound** by $\lambda x$; `y` is **bound** by $\lambda y$; `z` is **free**.
+     - $FV = \{z\}$.
+   - $(\lambda x.\, x\, y)\, (\lambda y.\, x\, y)$:
+     - Left subterm: `x` is **bound** by $\lambda x$, `y` is **free**.
+     - Right subterm: `y` is **bound** by $\lambda y$, `x` is **free**.
+     - $FV = \{x, y\}$.
+
+3. **$\beta$-Reduction & Capture Avoidance:**
+   - $(\lambda x.\, \lambda y.\, x\, (y\, x))\, (\lambda z.\, z)\, a$
+     - $\to_\beta (\lambda y.\, (\lambda z.\, z)\, (y\, (\lambda z.\, z)))\, a$
+     - $\to_\beta (\lambda z.\, z)\, (a\, (\lambda z.\, z))$
+     - $\to_\beta a\, (\lambda z.\, z)$
+   - $(\lambda x.\, \lambda y.\, x\, y)\, (y\, z)$
+     - Since $y \in FV(y\, z)$, $\alpha$-rename $\lambda y$ to $\lambda w$:
+     - $\equiv_\alpha (\lambda x.\, \lambda w.\, x\, w)\, (y\, z) \to_\beta \lambda w.\, (y\, z)\, w$
+   - $(\lambda f.\, \lambda x.\, f\, (f\, x))\, (\lambda y.\, y + 1)\, 3$
+     - $\to_\beta (\lambda x.\, (\lambda y.\, y + 1)\, ((\lambda y.\, y + 1)\, x))\, 3$
+     - $\to_\beta (\lambda y.\, y + 1)\, ((\lambda y.\, y + 1)\, 3)$
+     - $\to_\beta (\lambda y.\, y + 1)\, (3 + 1) \to (\lambda y.\, y + 1)\, 4 \to_\beta 4 + 1 = 5$
+   - $(\lambda x.\, z)\, ((\lambda w.\, w\, w)(\lambda w.\, w\, w))$:
+     - *Normal order:* reduces outermost redex first $\to_\beta z$ in 1 step.
+     - *Applicative order:* evaluates argument $\Omega = (\lambda w.\, w\, w)(\lambda w.\, w\, w) \to_\beta \Omega \to_\beta \dots$ (loops forever).
+
+4. **Church Booleans:**
+   - $\text{AND TRUE FALSE} = (\lambda p\, q.\, p\, q\, p)\, \text{TRUE}\, \text{FALSE}$
+   - $\to_\beta (\lambda q.\, \text{TRUE}\, q\, \text{TRUE})\, \text{FALSE}$
+   - $\to_\beta \text{TRUE}\, \text{FALSE}\, \text{TRUE} = (\lambda x\, y.\, x)\, \text{FALSE}\, \text{TRUE} \to_\beta \text{FALSE}$.
 
 </details>

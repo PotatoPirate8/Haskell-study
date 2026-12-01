@@ -76,6 +76,12 @@ foldExpr fVal fVar fAdd fMul expr = go expr
 ### Common Pitfalls
 - **Wrong `foldTree` function signature:** `Node` holds a value (`a`) plus two recursive subtrees (`b`, `b`), so the combining function must have type `a -> b -> b -> b`, not `a -> b -> b`.
 
+### Key Tricks for Today's Practice
+- **Reading `foldTree` arguments:** Inside `\x l r -> ...`, `l` and `r` are *already folded* subtree results of type `b`—for `mirrorTree`, simply swap them (`Node x r l`); for `allTree`, use `p x && l && r` with base `True`.
+- **Bottom-up AST simplification:** In `simplify`, simplify both children *first* (`case (simplify l, simplify r) of ...`) so nested identities like `(1 + (-1)) * x` fold to `0 * x` and then `Val 0` in one pass!
+- **Truth-table generator (`bools`):** `bools n` prefixes `False:` and `True:` onto `bools (n - 1)`, then `zip (nub vars) row` builds every boolean environment for `isTautology`.
+- **`foldRose` pattern:** Reduce every child in `cs` via `map (foldRose f) cs` first, giving `[b]`, then pass `x` and that `[b]` list to `f`.
+
 ---
 
 ## 3. Practice Questions
@@ -105,5 +111,98 @@ Node 1 (Node 3 Empty Empty) (Node 2 Empty Empty)
 > evalExpr (const 10) (Add (Var "x") (Mul (Val 2) (Val 3)))
 16
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **`foldTree` Conversions:**
+   ```haskell
+   countNodes :: Tree a -> Int
+   countNodes = foldTree (\_ l r -> 1 + l + r) 0
+
+   mirrorTree :: Tree a -> Tree a
+   mirrorTree = foldTree (\x l r -> Node x r l) Empty
+
+   allTree :: (a -> Bool) -> Tree a -> Bool
+   allTree p = foldTree (\x l r -> p x && l && r) True
+
+   mapTreeViaFold :: (a -> b) -> Tree a -> Tree b
+   mapTreeViaFold f = foldTree (\x l r -> Node (f x) l r) Empty
+   ```
+2. **AST Manipulation:**
+   ```haskell
+   varsIn :: Expr a -> [a]
+   varsIn = foldExpr (const []) (:[]) (++) (++)
+
+   prettyExpr :: Show a => Expr a -> String
+   prettyExpr = foldExpr show show
+     (\l r -> "(" ++ l ++ " + " ++ r ++ ")")
+     (\l r -> "(" ++ l ++ " * " ++ r ++ ")")
+
+   evalExpr :: (a -> Int) -> Expr a -> Int
+   evalExpr env = foldExpr id env (+) (*)
+
+   simplify :: Expr a -> Expr a
+   simplify (Add l r) = case (simplify l, simplify r) of
+     (Val 0, r')    -> r'
+     (l', Val 0)    -> l'
+     (Val x, Val y) -> Val (x + y)
+     (l', r')       -> Add l' r'
+   simplify (Mul l r) = case (simplify l, simplify r) of
+     (Val 0, _)     -> Val 0
+     (_, Val 0)     -> Val 0
+     (Val 1, r')    -> r'
+     (l', Val 1)    -> l'
+     (Val x, Val y) -> Val (x * y)
+     (l', r')       -> Mul l' r'
+   simplify e = e
+   ```
+3. **Boolean AST (Tautology Checker):**
+   ```haskell
+   import Data.List (nub)
+
+   data Prop = Const Bool | PVar Char | Not Prop | And Prop Prop | Imply Prop Prop
+     deriving (Show, Eq)
+
+   varsProp :: Prop -> [Char]
+   varsProp (Const _)   = []
+   varsProp (PVar c)    = [c]
+   varsProp (Not p)     = varsProp p
+   varsProp (And p q)   = varsProp p ++ varsProp q
+   varsProp (Imply p q) = varsProp p ++ varsProp q
+
+   bools :: Int -> [[Bool]]
+   bools 0 = [[]]
+   bools n = map (False :) bss ++ map (True :) bss
+     where bss = bools (n - 1)
+
+   evalProp :: [(Char, Bool)] -> Prop -> Bool
+   evalProp _   (Const b)   = b
+   evalProp env (PVar c)    = maybe False id (lookup c env)
+   evalProp env (Not p)     = not (evalProp env p)
+   evalProp env (And p q)   = evalProp env p && evalProp env q
+   evalProp env (Imply p q) = not (evalProp env p) || evalProp env q
+
+   isTautology :: Prop -> Bool
+   isTautology p = all (`evalProp` p) envs
+     where
+       vs   = nub (varsProp p)
+       envs = [zip vs bs | bs <- bools (length vs)]
+   ```
+4. **Rose Tree Fold:**
+   ```haskell
+   data Rose a = Rose a [Rose a] deriving (Show, Eq)
+
+   foldRose :: (a -> [b] -> b) -> Rose a -> b
+   foldRose f (Rose x cs) = f x (map (foldRose f) cs)
+
+   sumRose :: Rose Int -> Int
+   sumRose = foldRose (\x cs -> x + sum cs)
+
+   flattenRose :: Rose a -> [a]
+   flattenRose = foldRose (\x cs -> x : concat cs)
+   ```
 
 </details>

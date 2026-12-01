@@ -60,6 +60,14 @@ Notice how `zip xs [0..]` safely pairs a finite list with an infinite index list
 - **Partial `tail` on empty lists:** `zip [] (tail [])` crashes because `tail []` throws an exception—except wait: in `zip [] (tail [])`, `zip` matches its first argument `[]` *first* and returns `[]` lazily without evaluating `tail []`! Still, `zip xs (drop 1 xs)` is safer if argument order changes or someone evaluates `tail`.
 - **Shadowing variables:** Reusing `x` in `[x | x <- xs, x <- ys]` shadows the outer `x` rather than filtering for equality.
 
+### Key Tricks for Today's Practice
+- **Helper generators keep comprehensions readable:** For `perfects`, factor out `factors n = [x | x <- [1..n-1], n `mod` x == 0]` first, then filter `sum (factors x) == x`.
+- **Adjacent-pair template:** `zip xs (drop 1 xs)` checks every adjacent pair `(x, y)` with `and [x < y | (x, y) <- ...]` without crashing on empty lists.
+- **Counting mismatches:** Pair both lists with `zip xs ys` and count `[() | (x, y) <- zip xs ys, x /= y]`.
+- **Desugaring nested generators:** Two generators `x <- xs, y <- ys` equal `concat [[(x, y) | y <- ys] | x <- xs]` (outer generator on the outer comprehension!).
+- **Matrix `transpose` trick:** Each row of the transposed matrix is `[head r | r <- m]`; recurse on `[tail r | r <- m]` and stop when `m` is `[]` or any row is empty (`([]:_)`).
+- **Filtering a helper grid:** Reuse `grid n n` as a generator inside `square n` and add the guard `x /= y`.
+
 ---
 
 ## 3. Practice Questions
@@ -89,5 +97,51 @@ Notice how `zip xs [0..]` safely pairs a finite list with an infinite index list
 > positions 'a' "banana"
 [1,3,5]
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **Classic List Comprehensions:**
+   ```haskell
+   pyths :: Int -> [(Int, Int, Int)]
+   pyths n = [(x, y, z) | x <- [1..n], y <- [1..n], z <- [1..n], x*x + y*y == z*z]
+
+   factors :: Int -> [Int]
+   factors n = [x | x <- [1..n-1], n `mod` x == 0]
+
+   perfects :: Int -> [Int]
+   perfects n = [x | x <- [1..n], sum (factors x) == x]
+   ```
+2. **`zip` Idioms:**
+   ```haskell
+   scalarproduct :: [Int] -> [Int] -> Int
+   scalarproduct xs ys = sum [x * y | (x, y) <- zip xs ys]
+
+   isStrictlyIncreasing :: Ord a => [a] -> Bool
+   isStrictlyIncreasing xs = and [x < y | (x, y) <- zip xs (drop 1 xs)]
+
+   countDiffs :: Eq a => [a] -> [a] -> Int
+   countDiffs xs ys = length [() | (x, y) <- zip xs ys, x /= y]
+   ```
+3. **Nested Comprehensions:**
+   ```haskell
+   nestedPairs :: [(Int, Int)]
+   nestedPairs = concat [[(x, y) | y <- [3, 4]] | x <- [1, 2]]
+
+   transpose :: [[a]] -> [[a]]
+   transpose []     = []
+   transpose ([]:_) = []
+   transpose m      = [head r | r <- m] : transpose [tail r | r <- m]
+   ```
+4. **Word/Grid Problem:**
+   ```haskell
+   grid :: Int -> Int -> [(Int, Int)]
+   grid m n = [(x, y) | x <- [0..m], y <- [0..n]]
+
+   square :: Int -> [(Int, Int)]
+   square n = [(x, y) | (x, y) <- grid n n, x /= y]
+   ```
 
 </details>

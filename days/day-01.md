@@ -60,6 +60,12 @@ addThree x y z = x + y + z
 - **Division error:** `5 / 2` works as `Double`/`Fractional`, whereas `length xs / 2` fails because `length` returns `Int`. Use `div (length xs) 2` or `fromIntegral (length xs) / 2`.
 - **Negative numbers:** Pass negative literals in parentheses: `double (-3)`, not `double -3` (parsed as `double - 3`).
 
+### Key Tricks for Today's Practice
+- **Bridging `Int` to `Double`:** `sum` and `length` on `[Int]` both yield `Int`, while `(/)` needs a `Fractional` type like `Double`. Wrap *both* sides with `fromIntegral` before dividing.
+- **Safe `init` without crashing on `[]`:** `take (length xs - 1) xs` works even when `xs` is empty (`take (-1) [] == []`), whereas `Prelude.init []` throws an exception.
+- **Trimming both ends (`middleThree`):** Guard `length xs < 2` first, then combine `drop 1` (removes the first element) with `take (length xs - 1)` (removes the last element).
+- **Parenthesize negative arguments:** Always write `double (-5)`, never `double -5`.
+
 ---
 
 ## 3. Practice Questions
@@ -89,5 +95,53 @@ addThree x y z = x + y + z
 > swapPair ('x', 99)
 (99,'x')
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **GHCi `:t` output (GHC 9.6):**
+   ```text
+   head :: GHC.Stack.Types.HasCallStack => [a] -> a
+   tail :: GHC.Stack.Types.HasCallStack => [a] -> [a]
+   take :: Int -> [a] -> [a]
+   (++) :: [a] -> [a] -> [a]
+   div  :: Integral a => a -> a -> a
+   (/)  :: Fractional a => a -> a -> a
+   not  :: Bool -> Bool
+   ```
+2. **Script Basics:**
+   ```haskell
+   average :: [Int] -> Double
+   average [] = error "average: empty list"
+   average xs = fromIntegral (sum xs) / fromIntegral (length xs)
+
+   lastElem :: [a] -> a
+   lastElem [] = error "lastElem: empty list"
+   lastElem xs = head (reverse xs)
+
+   initList :: [a] -> [a]
+   initList xs = take (length xs - 1) xs
+   ```
+3. **Tuple & List Practice:**
+   ```haskell
+   swapPair :: (a, b) -> (b, a)
+   swapPair (x, y) = (y, x)
+
+   -- Returns [] when length < 2
+   middleThree :: [a] -> [a]
+   middleThree xs
+     | length xs < 2 = []
+     | otherwise     = drop 1 (take (length xs - 1) xs)
+   ```
+4. **Debug the Error:**
+   ```haskell
+   badDiv :: [Int] -> Double
+   badDiv xs = fromIntegral (sum xs) / fromIntegral (length xs)
+
+   negCheck :: Int
+   negCheck = double (-5)
+   ```
 
 </details>

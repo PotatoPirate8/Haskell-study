@@ -23,6 +23,13 @@ Treat today like a real **60-minute computer-aided mini-exam**:
 3. Set a 60-minute timer and complete all 5 tasks below.
 4. Spend 30 minutes testing edge cases, fixing warnings, and revisiting any weak topic before moving to Phase 3.
 
+### Key Tricks for Today's Practice
+- **`span (== x) xs` for `runs`:** `span` peels off the leading run of `x`s and returns the remaining tail in one pass—no need to accumulate or reverse.
+- **Triples with `zip3`:** Pair `xs`, `drop 1 xs`, and `drop 2 xs` in `zip3` so `[b | (a, b, c) <- ..., b > a && b > c]` safely returns `[]` on lists of length $< 3$.
+- **`partitionF` via `foldr`:** Return a pair `([a], [a])` with base `([], [])`, prepending `x` to the first list when `p x` holds and to the second otherwise.
+- **`hasPathSum` needs top-down state:** `foldTree` merges bottom-up results, whereas checking root-to-leaf path sums needs the *remaining* target `target - x` passed downward (or `foldTree` returning a function `Int -> Bool`, though direct recursion is far clearer!).
+- **Chaining `updateAtPath`:** Walk `'L'`/`'R'` with `goLeft`/`goRight` inside `Maybe` (`>>=`), then apply `fst . topMost . modify f` via `fmap` (`<$>`).
+
 ---
 
 ## 3. Practice Questions (60-Minute Timed Set)
@@ -69,5 +76,84 @@ Just (Node 1 (Node 2 Empty (Node 30 Empty Empty)) Empty)
 ```
 - [ ] Zero `-Wall` warnings (no missing patterns, no unused bindings).
 - [ ] All edge cases (`[]`, `Empty`, invalid paths like `"LL"` on a leaf) handled without runtime exceptions.
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **Task 1 — List Comprehensions & `zip`:**
+   ```haskell
+   runs :: Eq a => [a] -> [[a]]
+   runs []     = []
+   runs (x:xs) = (x : ys) : runs zs
+     where (ys, zs) = span (== x) xs
+
+   localMaxima :: Ord a => [a] -> [a]
+   localMaxima xs = [b | (a, b, c) <- zip3 xs (drop 1 xs) (drop 2 xs), b > a && b > c]
+   ```
+2. **Task 2 — Tail Recursion & `foldr`:**
+   ```haskell
+   {-# LANGUAGE BangPatterns #-}
+
+   countWhereTR :: (a -> Bool) -> [a] -> Int
+   countWhereTR p = go 0
+     where
+       go !acc []     = acc
+       go !acc (x:xs) = go (if p x then acc + 1 else acc) xs
+
+   partitionF :: (a -> Bool) -> [a] -> ([a], [a])
+   partitionF p = foldr (\x (ts, fs) -> if p x then (x:ts, fs) else (ts, x:fs)) ([], [])
+   ```
+3. **Task 3 — Custom Typeclass & Recursive Type:**
+   ```haskell
+   data Expr a = Lit Int | Var a | Add (Expr a) (Expr a) | Neg (Expr a)
+     deriving (Show, Eq)
+
+   instance Functor Expr where
+     fmap _ (Lit n)   = Lit n
+     fmap f (Var x)   = Var (f x)
+     fmap f (Add l r) = Add (fmap f l) (fmap f r)
+     fmap f (Neg e)   = Neg (fmap f e)
+
+   foldExpr :: (Int -> b) -> (a -> b) -> (b -> b -> b) -> (b -> b -> b) -> Expr a -> b
+   foldExpr fLit fVar fAdd fNeg = go
+     where
+       go (Lit n)   = fLit n
+       go (Var x)   = fVar x
+       go (Add l r) = fAdd (go l) (go r)
+       go (Neg e)   = fNeg (go e)
+
+   countVars :: Expr a -> Int
+   countVars = foldExpr (const 0) (const 1) (+) id
+   ```
+4. **Task 4 — Binary Trees & HOFs:**
+   ```haskell
+   data Tree a = Empty | Node a (Tree a) (Tree a) deriving (Show, Eq)
+
+   foldTree :: (a -> b -> b -> b) -> b -> Tree a -> b
+   foldTree _ v Empty        = v
+   foldTree f v (Node x l r) = f x (foldTree f v l) (foldTree f v r)
+
+   treeToList :: Tree a -> [a]
+   treeToList = foldTree (\x l r -> l ++ [x] ++ r) []
+
+   -- Direct top-down recursion is clearer because remaining sum flows downward:
+   hasPathSum :: Int -> Tree Int -> Bool
+   hasPathSum _ Empty                     = False
+   hasPathSum target (Node x Empty Empty) = target == x
+   hasPathSum target (Node x l r)         =
+     hasPathSum (target - x) l || hasPathSum (target - x) r
+   ```
+5. **Task 5 — Tree Zipper:**
+   ```haskell
+   updateAtPath :: [Char] -> (a -> a) -> Tree a -> Maybe (Tree a)
+   updateAtPath path f tree = fst . topMost . modify f <$> walk path (tree, [])
+     where
+       walk []       z = Just z
+       walk ('L':ds) z = goLeft z >>= walk ds
+       walk ('R':ds) z = goRight z >>= walk ds
+       walk _        _ = Nothing
+   ```
 
 </details>

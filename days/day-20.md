@@ -80,6 +80,12 @@ play secret = do
 - **Thinking `return x` exits early:** In `do putStrLn "a"; return (); putStrLn "b"`, `"b"` **still prints**! `return ()` is just an action producing `()`.
 - **Buffering in terminal:** `putStr "Prompt: "` before `getLine` may buffer without flushing unless `hSetBuffering stdout NoBuffering` or `hFlush stdout` is called (`System.IO`).
 
+### Key Tricks for Today's Practice
+- **`sequence_` over `IO` lists:** `map putChar s` produces `[IO ()]`; `sequence_` executes them in order and discards `[()]` to yield `IO ()`.
+- **Recursive `myGetLine`:** Read one `c <- getChar`; if `c == '\n'` return `""`, otherwise `(c :) <$> myGetLine` (or bind `rest <- myGetLine` and `return (c : rest)`).
+- **Separate pure game state from `IO`:** Put `HangmanState` and `stepHangman :: String -> String -> HangmanState -> (String, Maybe HangmanState)` in pure code—when `stepHangman` returns `Nothing`, the game loop ends cleanly, and you can unit-test every transition in GHCi without typing input!
+- **Reading `n` numbers cleanly (`adder`):** `replicateM n readLn :: IO [Int]` executes `readLn` `n` times and collects all inputs into a list so `sum` does the rest!
+
 ---
 
 ## 3. Practice Questions
@@ -102,5 +108,74 @@ play secret = do
 > match "haskell" "haskell"
 "haskell"
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **Basic `IO` Primitives:**
+   ```haskell
+   myPutStr :: String -> IO ()
+   myPutStr = sequence_ . map putChar
+
+   myGetLine :: IO String
+   myGetLine = do
+     c <- getChar
+     if c == '\n'
+       then return []
+       else (c :) <$> myGetLine
+   ```
+2. **Hangman Enhancements (Pure State + Thin `IO`):**
+   ```haskell
+   data HangmanState = HState
+     { hGuessed :: String
+     , hLives   :: Int
+     } deriving (Show, Eq)
+
+   stepHangman :: String -> String -> HangmanState -> (String, Maybe HangmanState)
+   stepHangman secret guess st@(HState guessed lives)
+     | guess == secret = ("You got it!", Nothing)
+     | length guess == 1 && head guess `elem` secret =
+         let g' = head guess : guessed
+             masked = match secret g'
+         in if masked == secret
+              then (masked ++ "\nYou got it!", Nothing)
+              else (masked, Just (HState g' lives))
+     | otherwise =
+         let lives' = lives - 1
+             g' = guess ++ guessed
+         in if lives' <= 0
+              then ("Game over! Word was: " ++ secret, Nothing)
+              else (match secret g' ++ " (lives left: " ++ show lives' ++ ")", Just (st { hGuessed = g', hLives = lives' }))
+
+   playHangman :: String -> HangmanState -> IO ()
+   playHangman secret st = do
+     putStr "? "
+     guess <- getLine
+     let (msg, next) = stepHangman secret guess st
+     putStrLn msg
+     maybe (return ()) (playHangman secret) next
+   ```
+3. **Interactive Adder:**
+   ```haskell
+   import Control.Monad (replicateM)
+
+   adder :: IO ()
+   adder = do
+     putStr "How many numbers? "
+     n <- readLn :: IO Int
+     nums <- replicateM n (readLn :: IO Int)
+     putStrLn ("Total is " ++ show (sum nums))
+   ```
+4. **Testing Pure vs `IO` in GHCi:**
+   ```ghci
+   > match "haskell" "ask" == "-ask---"
+   True
+   > stepHangman "haskell" "a" (HState "" 6)
+   ("-a-----",Just (HState {hGuessed = "a", hLives = 6}))
+   > stepHangman "haskell" "z" (HState "a" 1)
+   ("Game over! Word was: haskell",Nothing)
+   ```
 
 </details>

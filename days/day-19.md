@@ -88,6 +88,11 @@ Why use continuations in interpreters?
 - **Dynamic scoping bug:** Writing `eval ((x, va) : env) body` instead of `closEnv` breaks lexical scoping!
 - **Forgetting `lookup` shadows from the front:** Always prepend `(x, va) : closEnv` so newer bindings shadow older ones when `lookup` searches left-to-right.
 
+### Key Tricks for Today's Practice
+- **Tying the knot for `LetRec f x body rest`:** Because Haskell is lazy, write `let clos = VClos x body ((f, clos) : env) in eval ((f, clos) : env) rest`—`clos` points to itself inside its own `closEnv` without extra constructors!
+- **Two-continuation CPS (`evalCPS`):** Pass both `k :: Value -> r` (success) and `kf :: String -> r` (failure). On error, invoke `kf "message"` and drop `k`; on `App`/`Add`, thread `kf` into every nested continuation.
+- **Short-circuiting with CPS (`productUntilZeroCPS`):** When `0` is encountered in `go (0:_) _ = 0`, **discard the continuation `k`** and return `0` directly—skipping every pending multiplication!
+
 ---
 
 ## 3. Practice Questions
@@ -113,5 +118,102 @@ Right (VInt 6)
 > factCPS 5 id
 120
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **Extend the Closure Interpreter (`IfZero`, `Sub`, `Mul`, `LetRec`):**
+   ```haskell
+   data Expr
+     = Lit Int | Var Name
+     | Add Expr Expr | Sub Expr Expr | Mul Expr Expr
+     | IfZero Expr Expr Expr
+     | Lam Name Expr | App Expr Expr
+     | Let Name Expr Expr
+     | LetRec Name Name Expr Expr
+     deriving (Show, Eq)
+
+   binInt :: (Int -> Int -> Int) -> Env -> Expr -> Expr -> Either String Value
+   binInt op env a b = do
+     va <- eval env a
+     vb <- eval env b
+     case (va, vb) of
+       (VInt x, VInt y) -> Right (VInt (op x y))
+       _                -> Left "Type error: expected Int"
+
+   -- Add these equations to eval:
+   eval env (Sub a b) = binInt (-) env a b
+   eval env (Mul a b) = binInt (*) env a b
+   eval env (IfZero c t e) = do
+     vc <- eval env c
+     case vc of
+       VInt 0 -> eval env t
+       VInt _ -> eval env e
+       _      -> Left "Condition must be Int"
+   eval env (LetRec f x body rest) =
+     let clos = VClos x body ((f, clos) : env)
+     in eval ((f, clos) : env) rest
+   ```
+2. **Lexical vs. Dynamic Scoping Test:**
+   ```haskell
+   lexTest :: Expr
+   lexTest =
+     Let "x" (Lit 1)
+       (Let "f" (Lam "y" (Add (Var "x") (Var "y")))
+         (Let "x" (Lit 100)
+           (App (Var "f") (Lit 5))))
+   -- eval [] lexTest == Right (VInt 6)
+   -- Because VClos captures [("x", VInt 1)], not the later [("x", VInt 100)].
+   ```
+3. **CPS Transformations:**
+   ```haskell
+   mapCPS :: (a -> (b -> r) -> r) -> [a] -> ([b] -> r) -> r
+   mapCPS _ []     k = k []
+   mapCPS f (x:xs) k = f x (\y -> mapCPS f xs (\ys -> k (y : ys)))
+
+   evalCPS :: Env -> Expr -> (Value -> r) -> (String -> r) -> r
+   evalCPS _   (Lit n)   k _  = k (VInt n)
+   evalCPS env (Var x)   k kf = maybe (kf ("Unbound: " ++ x)) k (lookup x env)
+   evalCPS env (Add a b) k kf =
+     evalCPS env a (\va ->
+       evalCPS env b (\vb -> case (va, vb) of
+         (VInt x, VInt y) -> k (VInt (x + y))
+         _                -> kf "Type error in Add") kf) kf
+   evalCPS env (Sub a b) k kf =
+     evalCPS env a (\va ->
+       evalCPS env b (\vb -> case (va, vb) of
+         (VInt x, VInt y) -> k (VInt (x - y))
+         _                -> kf "Type error in Sub") kf) kf
+   evalCPS env (Mul a b) k kf =
+     evalCPS env a (\va ->
+       evalCPS env b (\vb -> case (va, vb) of
+         (VInt x, VInt y) -> k (VInt (x * y))
+         _                -> kf "Type error in Mul") kf) kf
+   evalCPS env (IfZero c t e) k kf =
+     evalCPS env c (\vc -> case vc of
+       VInt 0 -> evalCPS env t k kf
+       VInt _ -> evalCPS env e k kf
+       _      -> kf "Condition must be Int") kf
+   evalCPS env (Lam x body) k _ = k (VClos x body env)
+   evalCPS env (Let x e1 e2) k kf =
+     evalCPS env e1 (\v1 -> evalCPS ((x, v1) : env) e2 k kf) kf
+   evalCPS env (LetRec f x body rest) k kf =
+     let clos = VClos x body ((f, clos) : env)
+     in evalCPS ((f, clos) : env) rest k kf
+   evalCPS env (App f arg) k kf =
+     evalCPS env f (\vf ->
+       evalCPS env arg (\va -> case vf of
+         VClos x body closEnv -> evalCPS ((x, va) : closEnv) body k kf
+         _                    -> kf "Cannot apply non-function") kf) kf
+
+   productUntilZeroCPS :: [Int] -> Int
+   productUntilZeroCPS xs = go xs id
+     where
+       go []     k = k 1
+       go (0:_)  _ = 0
+       go (y:ys) k = go ys (\p -> k (y * p))
+   ```
 
 </details>

@@ -90,6 +90,11 @@ evalSteps step t = maybe t (evalSteps step) (step t)
 - **Forgetting `freeVars body` when picking `y'`:** If `y'` already appears free inside `body`, renaming `y` to `y'` captures that inner variable! Always include both `freeVars s` and `freeVars body` in `used`.
 - **Infinite loops in `evalSteps`:** Test with a bounded `takeSteps :: Int -> (Term -> Maybe Term) -> Term -> [Term]` helper so non-terminating terms like `Omega` don't hang GHCi!
 
+### Key Tricks for Today's Practice
+- **Full $\beta$-reduction (`stepNormal`):** Start with `stepCBN`, then add two fallbacks: if `t1` in `App t1 t2` cannot step, step `t2` (`App t1 <$> stepNormal t2`); and if the whole term is `Lam x body`, step inside the body (`Lam x <$> stepNormal body`).
+- **Bounded trace printer (`traceEval`):** Stop cleanly when step budget hits `0` *or* `step t == Nothing`, returning `[prettyTerm t]` on the last step so infinite loops like `Omega` print `n` steps without hanging.
+- **Decoding Church numerals:** Add `Lit Int` and `Succ` primitives (with `stepNormal (App Succ (Lit n)) = Just (Lit (n + 1))`), then apply any Church numeral `n` to `Succ` and `Lit 0` (`App (App n Succ) (Lit 0)`) to reduce it straight to `Lit k`!
+
 ---
 
 ## 3. Practice Questions
@@ -110,5 +115,62 @@ Lam "y1" (App (Var "y") (Var "y1"))
 > evalSteps stepCBN (App (Lam "x" (Var "z")) (App (Lam "w" (App (Var "w") (Var "w"))) (Lam "w" (App (Var "w") (Var "w")))))
 Var "z"
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **Substitution Unit Tests:**
+   ```haskell
+   -- (λy. x y)[x := y]
+   -- y is free in Var "y", so y is renamed to y1:
+   -- subst "x" (Var "y") (Lam "y" (App (Var "x") (Var "y")))
+   -- == Lam "y1" (App (Var "y") (Var "y1"))
+
+   -- (λx. x)[x := y]
+   -- outer "x" shadows substituted "x", so body is unchanged:
+   -- subst "x" (Var "y") (Lam "x" (Var "x"))
+   -- == Lam "x" (Var "x")
+   ```
+2. **Normal Order Full Reduction (`stepNormal`):**
+   ```haskell
+   stepNormal :: Term -> Maybe Term
+   stepNormal (App (Lam x body) arg) = Just (subst x arg body)
+   stepNormal (App t1 t2) = case stepNormal t1 of
+     Just t1' -> Just (App t1' t2)
+     Nothing  -> App t1 <$> stepNormal t2
+   stepNormal (Lam x body) = Lam x <$> stepNormal body
+   stepNormal _            = Nothing
+   -- Unlike stepCBN, stepNormal reduces inside Lam bodies (e.g., λx. (λy. y) x -> λx. x),
+   -- and unlike stepCBV, it reduces the outermost redex before evaluating arguments.
+   ```
+3. **Trace Printer:**
+   ```haskell
+   prettyTerm :: Term -> String
+   prettyTerm (Var x)     = x
+   prettyTerm (Lam x t)   = "(λ" ++ x ++ ". " ++ prettyTerm t ++ ")"
+   prettyTerm (App t1 t2) = "(" ++ prettyTerm t1 ++ " " ++ prettyTerm t2 ++ ")"
+
+   traceEval :: Int -> (Term -> Maybe Term) -> Term -> [String]
+   traceEval 0 _    t = [prettyTerm t]
+   traceEval n step t = prettyTerm t : case step t of
+     Nothing -> []
+     Just t' -> traceEval (n - 1) step t'
+   ```
+4. **Church Numerals in Code:**
+   Extend `Term` with `| Lit Int | Succ`, handle `freeVars` (`[]`), `subst` (unchanged), and add `stepNormal (App Succ (Lit n)) = Just (Lit (n + 1))`:
+   ```haskell
+   cZero, cSucc, cAdd, cTwo, cThree :: Term
+   cZero  = Lam "f" (Lam "x" (Var "x"))
+   cSucc  = Lam "n" (Lam "f" (Lam "x" (App (Var "f") (App (App (Var "n") (Var "f")) (Var "x")))))
+   cAdd   = Lam "m" (Lam "n" (Lam "f" (Lam "x" (App (App (Var "m") (Var "f")) (App (App (Var "n") (Var "f")) (Var "x"))))))
+   cTwo   = App cSucc (App cSucc cZero)
+   cThree = App cSucc cTwo
+
+   toInt :: Term -> Term
+   toInt num = evalSteps stepNormal (App (App num Succ) (Lit 0))
+   -- toInt (App (App cAdd cTwo) cThree) == Lit 5
+   ```
 
 </details>

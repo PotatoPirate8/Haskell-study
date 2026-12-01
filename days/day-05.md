@@ -61,6 +61,14 @@ foldl f v (x:xs) = foldl f (f v x) xs
    - `foldl` **always** traverses to the end `[]` before returning—never works on infinite lists!
 3. **Strict left fold:** `Data.List.foldl'` forces the accumulator at each step, avoiding space leaks on large finite lists.
 
+### Key Tricks for Today's Practice
+- **Comprehension $\leftrightarrow$ HOF:** Filter first (`filter p xs`), then transform (`map f ...`).
+- **`foldr` design recipe:** Replace `[]` with the base value `v` and `(x:acc)` with `f x acc`. Notice `appendF xs ys = foldr (:) ys xs` works because `foldr` replaces `[]` at the end of `xs` with `ys`!
+- **Why `reverseL` beats `reverseR`:** `foldr (\x acc -> acc ++ [x]) []` appends to the end at every step ($O(n^2)$), whereas `foldl (\acc x -> x : acc) []` prepends with `(:)` ($O(n)$).
+- **Base-10 shift in `dec2int`:** With `foldl`, each new digit `d` shifts the existing accumulator left by one decimal place: `\acc d -> acc * 10 + d`.
+- **`unfold` mental model:** Stop when `p x` is `True`; otherwise emit `h x : unfold p h t (t x)`. For `int2bin`, `p = (== 0)`, `h = (`mod` 2)`, `t = (`div` 2)`.
+- **Alternating functions (`altMap`):** Simply swap `f` and `g` on the recursive call: `altMap f g (x:xs) = f x : altMap g f xs`! For Luhn, `reverse` the card digits first so "every second digit from the right" lines up cleanly with `altMap id luhnDouble`.
+
 ---
 
 ## 3. Practice Questions
@@ -88,5 +96,63 @@ foldl f v (x:xs) = foldl f (f v x) xs
 > altMap (+10) (+100) [0,1,2,3,4]
 [10,101,12,103,14]
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **Comprehension to HOF:**
+   ```haskell
+   compToHOF :: (a -> b) -> (a -> Bool) -> [a] -> [b]
+   compToHOF f p xs = map f (filter p xs)
+   ```
+2. **Everything as `foldr` (and `foldl`):**
+   ```haskell
+   mapF :: (a -> b) -> [a] -> [b]
+   mapF f = foldr (\x acc -> f x : acc) []
+
+   filterF :: (a -> Bool) -> [a] -> [a]
+   filterF p = foldr (\x acc -> if p x then x : acc else acc) []
+
+   appendF :: [a] -> [a] -> [a]
+   appendF xs ys = foldr (:) ys xs
+
+   -- O(n^2) because (++) traverses acc at every step:
+   reverseR :: [a] -> [a]
+   reverseR = foldr (\x acc -> acc ++ [x]) []
+
+   -- O(n) because (:) is O(1):
+   reverseL :: [a] -> [a]
+   reverseL = foldl (\acc x -> x : acc) []
+
+   dec2int :: [Int] -> Int
+   dec2int = foldl (\acc d -> acc * 10 + d) 0
+   ```
+3. **Unfold Pattern:**
+   ```haskell
+   unfold :: (b -> Bool) -> (b -> a) -> (b -> b) -> b -> [a]
+   unfold p h t x
+     | p x       = []
+     | otherwise = h x : unfold p h t (t x)
+
+   int2bin :: Int -> [Int]
+   int2bin = unfold (== 0) (`mod` 2) (`div` 2)
+
+   mapU :: (a -> b) -> [a] -> [b]
+   mapU f = unfold null (f . head) tail
+   ```
+4. **Pipeline Practice (`altMap` & Luhn):**
+   ```haskell
+   altMap :: (a -> b) -> (a -> b) -> [a] -> [b]
+   altMap _ _ []     = []
+   altMap f g (x:xs) = f x : altMap g f xs
+
+   luhnDouble :: Int -> Int
+   luhnDouble n = let d = 2 * n in if d > 9 then d - 9 else d
+
+   luhn :: [Int] -> Bool
+   luhn xs = sum (altMap id luhnDouble (reverse xs)) `mod` 10 == 0
+   ```
 
 </details>

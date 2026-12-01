@@ -21,6 +21,13 @@ Focus today on **clean first-compile habits** and **time discipline**:
 - Write explicit type signatures for *every* top-level function before implementing its body—this gives GHC exact information for crisp error messages.
 - If a question asks for a specific typeclass (`Functor`, `Applicative`, `Monad`), write the minimal skeleton first (`fmap = undefined`, etc.) so the module loads while you fill pieces in.
 
+### Key Tricks for Today's Practice
+- **Q1 (`caesar` & `mergeUnique`):** Shift lowercase `'a'..'z'` by converting `ord c - ord 'a'`, adding `shift`, taking `` `mod` 26 `` (`mod` handles negative shifts properly unlike `rem`!), and converting back with `chr`. In `mergeUnique`, advance *both* lists when `x == y` so duplicates disappear.
+- **Q2 (`evalB` via `foldBExpr`):** Make the fold return `Maybe Bool` (`BVal` $\rightarrow$ `Just`, `BVar` $\rightarrow$ `` `lookup` env ``, `Not` $\rightarrow$ `fmap not`, `And`/`Or` $\rightarrow$ `liftA2 (&&)` / `liftA2 (||)`).
+- **Q3 (`connectedComponents`):** Maintain a global `visited` list across the node list; for each unvisited node `v`, run BFS to get `(visited', component)` and pass `visited'` forward!
+- **Q4 (`collatz`):** Build the infinite sequence with `iterate`, then `length (takeWhile (/= 1) (collatz n)) + 1` computes sequence length, and `maximumBy (comparing collatzLen) [1..100]` finds the winner (`97`).
+- **Q5 (`numberLines`):** Use `traverse (\line -> S (\n -> ((n, line), n + 1))) linesIn` inside `State Int`—`traverse` threads the incrementing line number automatically!
+
 ---
 
 ## 3. Practice Questions (2-Hour Full Mock Exam #2)
@@ -57,6 +64,119 @@ Given `data BExpr = BVal Bool | BVar String | Not BExpr | And BExpr BExpr | Or B
 [6,3,10,5,16,8,4,2]
 > parse kvList "x=10, y=20"
 [([("x",10),("y",20)],"")]
+```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+### Q1 — Functions, Comprehensions & Recursion
+```haskell
+import Data.Char (chr, isLower, ord)
+
+caesar :: Int -> String -> String
+caesar shift = map shiftChar
+  where
+    shiftChar c
+      | isLower c = chr (ord 'a' + (ord c - ord 'a' + shift) `mod` 26)
+      | otherwise = c
+
+mergeUnique :: Ord a => [a] -> [a] -> [a]
+mergeUnique [] ys = ys
+mergeUnique xs [] = xs
+mergeUnique (x:xs) (y:ys)
+  | x < y     = x : mergeUnique xs (y:ys)
+  | x > y     = y : mergeUnique (x:xs) ys
+  | otherwise = x : mergeUnique xs ys
+```
+
+### Q2 — Higher-Order Functions & ASTs
+```haskell
+data BExpr = BVal Bool | BVar String | Not BExpr | And BExpr BExpr | Or BExpr BExpr
+  deriving (Show, Eq)
+
+foldBExpr :: (Bool -> b) -> (String -> b) -> (b -> b) -> (b -> b -> b) -> (b -> b -> b) -> BExpr -> b
+foldBExpr fVal fVar fNot fAnd fOr = go
+  where
+    go (BVal b)  = fVal b
+    go (BVar x)  = fVar x
+    go (Not e)   = fNot (go e)
+    go (And l r) = fAnd (go l) (go r)
+    go (Or l r)  = fOr (go l) (go r)
+
+varsB :: BExpr -> [String]
+varsB = foldBExpr (const []) (:[]) id (++) (++)
+
+evalB :: [(String, Bool)] -> BExpr -> Maybe Bool
+evalB env = foldBExpr Just (`lookup` env) (fmap not)
+  (\l r -> (&&) <$> l <*> r)
+  (\l r -> (||) <$> l <*> r)
+```
+
+### Q3 — Typeclasses & Graphs
+```haskell
+class Invertible a where
+  invert :: a -> a
+
+instance Invertible Bool where
+  invert = not
+
+instance (Invertible a, Invertible b) => Invertible (a, b) where
+  invert (a, b) = (invert a, invert b)
+
+instance Invertible a => Invertible (Tree a) where
+  invert Empty        = Empty
+  invert (Node x l r) = Node (invert x) (invert r) (invert l)
+
+type AdjGraph a = [(a, [a])]
+
+connectedComponents :: Eq a => AdjGraph a -> [[a]]
+connectedComponents g = go [] (map fst g)
+  where
+    neighbors v = maybe [] id (lookup v g)
+    bfsComp vis [] = (vis, [])
+    bfsComp vis (v:vs)
+      | v `elem` vis = bfsComp vis vs
+      | otherwise    = let (vis', rest) = bfsComp (v : vis) (vs ++ neighbors v)
+                       in (vis', v : rest)
+    go _ [] = []
+    go vis (v:vs)
+      | v `elem` vis = go vis vs
+      | otherwise    = let (vis', comp) = bfsComp vis [v]
+                       in comp : go vis' vs
+```
+
+### Q4 — Evaluation Order, Laziness & Lambda Calculus
+1. **Collatz:**
+   ```haskell
+   import Data.List (maximumBy)
+   import Data.Ord (comparing)
+
+   collatz :: Integer -> [Integer]
+   collatz = iterate (\k -> if even k then k `div` 2 else 3 * k + 1)
+
+   collatzLen :: Integer -> Int
+   collatzLen n = length (takeWhile (/= 1) (collatz n)) + 1
+
+   longestCollatz100 :: Integer
+   longestCollatz100 = maximumBy (comparing collatzLen) [1..100]  -- 97 (length 119)
+   ```
+2. **CBV vs CBN on `(\x -> if x == 0 then 1 else x * 2) (3 - 3)`:**
+   - *CBV:* reduces `(3 - 3)` to `0` first $\rightarrow$ `if 0 == 0 then 1 else 0 * 2` $\rightarrow$ `if True then 1 else 0 * 2` $\rightarrow$ `1`.
+   - *CBN:* substitutes `(3 - 3)` unevaluated $\rightarrow$ `if (3 - 3) == 0 then 1 else (3 - 3) * 2` $\rightarrow$ `(==)` demands `3 - 3` $\rightarrow$ `0 == 0` $\rightarrow$ `True` $\rightarrow$ `1`.
+3. **Lambda Calculus:**
+   $(\lambda x.\, x\, (\lambda y.\, y))\, (\lambda z.\, z\, a) \to_\beta (\lambda z.\, z\, a)\, (\lambda y.\, y) \to_\beta (\lambda y.\, y)\, a \to_\beta a$ (normal form is $a$).
+
+### Q5 — Monads, `State`, and Parsing
+*(Using `Parser`, `sat`, `char`, `token`, `nat`, `sepBy` from Day 22 and `State` from Day 23.)*
+```haskell
+kvList :: Parser [(String, Int)]
+kvList = sepBy ((,) <$> token (some (sat isLower)) <* token (char '=') <*> token nat) (token (char ','))
+
+numberLines :: [String] -> [(Int, String)]
+numberLines ls = fst (runState (traverse step ls) 1)
+  where step line = S (\n -> ((n, line), n + 1))
 ```
 
 </details>

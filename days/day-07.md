@@ -70,6 +70,12 @@ instance Eq a => Eq (Tree a) where
 - **Missing class constraint on instance:** Writing `instance Eq (Tree a)` instead of `instance Eq a => Eq (Tree a)` causes a compiler error when comparing `x == y`.
 - **Infinite recursion in default methods:** In `Eq`, `(/=)` defaults to `not (x == y)` and `(==)` defaults to `not (x /= y)`. You must define at least one!
 
+### Key Tricks for Today's Practice
+- **Propagating constraints in instances:** For `Pretty [a]` and `Pretty (Tree a)`, put `Pretty a =>` before the instance head and call `pretty` recursively on subelements.
+- **Range-checking `isBST`:** Never check only `l < x < r` at immediate children! Pass `(lo, hi :: Maybe a)` bounds down the tree: going left tightens the upper bound to `Just x`, and going right tightens the lower bound to `Just x`.
+- **Balancing `LTree` in one line:** Splitting a list with `splitAt (length xs `div` 2) xs` guarantees the left and right halves differ in length by at most `1` at every recursive split!
+- **Rose tree empty-children guard:** `maximum []` throws an exception—give `Rose _ [] = 1` its own base case in `depthRose`.
+
 ---
 
 ## 3. Practice Questions
@@ -97,5 +103,82 @@ True
 > isBST (Node 5 (Node 3 Empty (Node 9 Empty Empty)) Empty)
 False
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **Custom Typeclass (`Pretty`):**
+   ```haskell
+   class Pretty a where
+     pretty :: a -> String
+
+   instance Pretty Bool where
+     pretty True  = "True"
+     pretty False = "False"
+
+   instance Pretty a => Pretty [a] where
+     pretty xs = "[" ++ go xs ++ "]"
+       where
+         go []     = ""
+         go [y]    = pretty y
+         go (y:ys) = pretty y ++ ", " ++ go ys
+
+   instance Pretty a => Pretty (Tree a) where
+     pretty Empty        = "."
+     pretty (Node x l r) = "(" ++ pretty x ++ " " ++ pretty l ++ " " ++ pretty r ++ ")"
+   ```
+2. **Binary Search Tree (BST):**
+   ```haskell
+   insertBST :: Ord a => a -> Tree a -> Tree a
+   insertBST x Empty = Node x Empty Empty
+   insertBST x (Node y l r)
+     | x < y     = Node y (insertBST x l) r
+     | x > y     = Node y l (insertBST x r)
+     | otherwise = Node y l r
+
+   elemBST :: Ord a => a -> Tree a -> Bool
+   elemBST _ Empty = False
+   elemBST x (Node y l r)
+     | x < y     = elemBST x l
+     | x > y     = elemBST x r
+     | otherwise = True
+
+   isBST :: Ord a => Tree a -> Bool
+   isBST = go Nothing Nothing
+     where
+       go _  _  Empty = True
+       go lo hi (Node x l r) =
+         maybe True (< x) lo &&
+         maybe True (x <) hi &&
+         go lo (Just x) l &&
+         go (Just x) hi r
+   ```
+3. **Balanced Trees (`LTree`):**
+   ```haskell
+   leaves :: LTree a -> Int
+   leaves (LLeaf _)   = 1
+   leaves (LNode l r) = leaves l + leaves r
+
+   balanced :: LTree a -> Bool
+   balanced (LLeaf _)   = True
+   balanced (LNode l r) = abs (leaves l - leaves r) <= 1 && balanced l && balanced r
+
+   balance :: [a] -> LTree a
+   balance []  = error "balance: empty list"
+   balance [x] = LLeaf x
+   balance xs  = LNode (balance ls) (balance rs)
+     where (ls, rs) = splitAt (length xs `div` 2) xs
+   ```
+4. **Rose Trees:**
+   ```haskell
+   countRose :: Rose a -> Int
+   countRose (Rose _ cs) = 1 + sum (map countRose cs)
+
+   depthRose :: Rose a -> Int
+   depthRose (Rose _ []) = 1
+   depthRose (Rose _ cs) = 1 + maximum (map depthRose cs)
+   ```
 
 </details>

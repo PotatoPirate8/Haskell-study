@@ -72,6 +72,13 @@ Functions are first-class values: they can be stored in tuples/lists, passed as 
 - **Non-exhaustive patterns:** Forgetting `[]` or a fallback case causes a runtime crash (`Non-exhaustive patterns`). Always run with `:set -Wall` so GHC warns you.
 - **Repeated pattern variables:** Writing `same x x = True` is **illegal** in Haskell (variables in a pattern must be linear/distinct). Write `same x y = x == y` with `Eq a =>`.
 
+### Key Tricks for Today's Practice
+- **Reading section types:** In `(1:)`, the literal `1` constrains the list element type to `Num a => a`. In `(:[])`, the second argument of `(:)` is fixed to `[]`, leaving `a -> [a]`. In `(++ "!")`, `"!" :: [Char]` forces `[Char] -> [Char]`.
+- **Splitting a list cleanly:** Use `splitAt (length xs `div` 2) xs` for `halve` rather than calling `take` and `drop` separately.
+- **Handling `safetail` & `third`:** Guarding/matching `[]` (or lists shorter than 3) avoids runtime crashes and `-Wall` non-exhaustive warnings.
+- **Currying to lambdas:** Every arrow in `a -> b -> c -> d` corresponds to one `\x -> ...` wrapper: `mult = \x -> \y -> \z -> x * y * z`.
+- **Higher-order wiring:** Write `applyTwice f x = f (f x)` and `compose f g x = f (g x)` directly from their type signatures—there is only one type-correct way to wire the arrows!
+
 ---
 
 ## 3. Practice Questions
@@ -97,5 +104,60 @@ Functions are first-class values: they can be stored in tuples/lists, passed as 
 > applyTwice (*2) 5
 20
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **Sections & Types:**
+   ```text
+   (1:)     :: Num a => [a] -> [a]
+   (:[])    :: a -> [a]
+   (++ "!") :: [Char] -> [Char]
+   map (+2) :: Num b => [b] -> [b]
+   ```
+2. **Pattern Matching & Guards:**
+   ```haskell
+   safetailCond :: [a] -> [a]
+   safetailCond xs = if null xs then [] else tail xs
+
+   safetailGuard :: [a] -> [a]
+   safetailGuard xs
+     | null xs   = []
+     | otherwise = tail xs
+
+   safetailPat :: [a] -> [a]
+   safetailPat []     = []
+   safetailPat (_:xs) = xs
+
+   halve :: [a] -> ([a], [a])
+   halve xs = splitAt (length xs `div` 2) xs
+
+   thirdHT :: [a] -> a
+   thirdHT xs = head (tail (tail xs))
+
+   thirdIdx :: [a] -> a
+   thirdIdx xs = xs !! 2
+
+   thirdPat :: [a] -> a
+   thirdPat (_:_:z:_) = z
+   thirdPat _         = error "thirdPat: fewer than 3 elements"
+   ```
+3. **Currying & Lambdas:**
+   ```haskell
+   mult :: Int -> Int -> Int -> Int
+   mult = \x -> \y -> \z -> x * y * z
+   ```
+4. **Functions as Values:**
+   ```haskell
+   applyTwice :: (a -> a) -> a -> a
+   applyTwice f x = f (f x)
+
+   compose :: (b -> c) -> (a -> b) -> a -> c
+   compose f g x = f (g x)
+   -- applyTwice (+3) 10 == 16
+   -- applyTwice reverse [1,2,3] == [1,2,3]
+   ```
 
 </details>

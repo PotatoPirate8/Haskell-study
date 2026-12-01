@@ -60,6 +60,15 @@ Compare how `square (1 + 2)` evaluates under each strategy:
 - **Space leaks with `foldl`:** `foldl (+) 0 [1..1000000]` builds a chain of 1,000,000 thunks before reducing. Use `Data.List.foldl'` when strict accumulation is needed.
 - **WHNF (Weak Head Normal Form):** Haskell evaluates only to the outermost constructor or lambda (`x : _`), not deep inside fields unless demanded.
 
+### Key Tricks for Today's Practice
+- **Tracing CBV vs. CBN vs. Call-by-Need:**
+  - **CBV** evaluates every argument completely *before* substituting—if any argument diverges (`inf`), the whole call diverges even if the parameter is unused.
+  - **CBN** substitutes the raw expression text wherever the parameter appears, duplicating arithmetic (`(2 * 3) + (2 * 3)` = 2 multiplications!).
+  - **Call-by-Need** substitutes a *shared pointer* to `(2 * 3)`, evaluating it once (`6`) when first demanded and reusing `6` thereafter.
+- **Reading `:sprint` output:** `_` means an unevaluated thunk. `seq (head xs) ()` forces the outer list structure to WHNF (`(:)`), *and* forces the first element (`head xs`), leaving the rest of the tail as `_`.
+- **Stopping an infinite `iterate'` stream:** Pattern-match consecutive pairs `(a:b:rest)` in a helper `within eps` and return `b` once `abs (a - b) < eps`.
+- **Infinite trees & `cutTree`:** Build `infTree` corecursively (no base case!) and guard `cutTree` with `n <= 0 = Empty` so evaluation stops at depth `n`.
+
 ---
 
 ## 3. Practice Questions
@@ -93,5 +102,47 @@ Compare how `square (1 + 2)` evaluates under each strategy:
 > sqroot 2
 1.414213562373095
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **Reduction Traces:**
+   - **`fst (1 + 2, inf)`:**
+     - *CBV:* Must evaluate `(1 + 2, inf)` first $\rightarrow$ evaluates `1 + 2` to `3` $\rightarrow$ evaluates `inf` $\rightarrow$ `1 + inf` $\rightarrow$ `1 + (1 + inf)` $\rightarrow$ **diverges (loops forever)**.
+     - *CBN:* `fst (1 + 2, inf)` $\rightarrow$ `1 + 2` $\rightarrow$ `3` (terminates; `inf` is never demanded!).
+   - **`(\x -> x + x) (2 * 3)`:**
+     - *CBV:* `(\x -> x + x) (2 * 3)` $\rightarrow$ `(\x -> x + x) 6` $\rightarrow$ `6 + 6` $\rightarrow$ `12` (**1 mult, 1 add**).
+     - *CBN:* `(\x -> x + x) (2 * 3)` $\rightarrow$ `(2 * 3) + (2 * 3)` $\rightarrow$ `6 + (2 * 3)` $\rightarrow$ `6 + 6` $\rightarrow$ `12` (**2 mults, 1 add**).
+     - *Call by Need:* `(\x -> x + x) t` (where `t = 2 * 3`) $\rightarrow$ `t + t` $\rightarrow$ demands left `t`, reduces `2 * 3` once to `6` and updates `t := 6` $\rightarrow$ `6 + 6` $\rightarrow$ `12` (**1 mult, 1 add**).
+2. **GHCi `:sprint` Lab:**
+   - After `let xs = map (*2) [1..5] :: [Int]`: `:sprint xs` prints `xs = _` (wholly unevaluated).
+   - After `seq (head xs) ()`: `xs` is forced to WHNF (`(:)`) and `head xs` is forced to `2`, so `:sprint xs` prints `xs = 2 : _`!
+   - After `take 3 xs` (printed in GHCi): elements 1–3 are demanded, so `:sprint xs` prints `xs = 2 : 4 : 6 : _` (elements 4 and 5 remain unevaluated inside `_`).
+3. **Infinite Data Coding:**
+   ```haskell
+   iterate' :: (a -> a) -> a -> [a]
+   iterate' f x = x : iterate' f (f x)
+
+   sqroot :: Double -> Double
+   sqroot n = within 1e-9 (iterate' (\a -> (a + n / a) / 2) 1.0)
+     where
+       within eps (a:b:rest)
+         | abs (a - b) < eps = b
+         | otherwise         = within eps (b : rest)
+       within _ _ = error "unreachable"
+
+   data Tree a = Empty | Node a (Tree a) (Tree a) deriving (Show, Eq)
+
+   infTree :: Tree (Int, Int)
+   infTree = go (0, 0)
+     where go (l, r) = Node (l, r) (go (l + 1, r)) (go (l, r + 1))
+
+   cutTree :: Int -> Tree a -> Tree a
+   cutTree n _ | n <= 0 = Empty
+   cutTree _ Empty      = Empty
+   cutTree n (Node x l r) = Node x (cutTree (n - 1) l) (cutTree (n - 1) r)
+   ```
 
 </details>

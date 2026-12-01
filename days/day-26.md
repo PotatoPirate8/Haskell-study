@@ -26,6 +26,13 @@
    - Which GHC errors slowed you down?
    - Which edge cases did you miss?
 
+### Key Tricks for Today's Practice
+- **Q1 (`longestStreak`):** Track `(prev, best, curr)` in a strict accumulator loop—reset `curr = 1` and update `best = max best curr` whenever `y /= prev`, and remember `max best curr` on `[]`.
+- **Q2 (`initsF` via `foldr`):** At each element `x`, prepend `[]` to the front and `map (x :)` across all existing suffixes `acc` (`foldr (\x acc -> [] : map (x :) acc) [[]]`).
+- **Q3 (`replaceSubtreeAt`):** Walk the path `'L'`/`'R'` to reach `(oldSubtree, bs)`, swap the focus to `(newT, bs)`, and call `fst . topMost`.
+- **Q4 (`shortestUnweightedPath` & `lookAndSay`):** Queue full paths `[u : path]` in BFS (the first time `target` is dequeued is guaranteed shortest!), and build `lookAndSay` lazily via `iterate` over RLE.
+- **Q6 (`parensDepth`):** Parse `many oneGroup` where `oneGroup = char '(' *> parensDepth <* char ')'` adds `1 + d`, then take `maximum . (0 :)` so empty `""` has depth `0`!
+
 ---
 
 ## 3. Practice Questions (2-Hour Full Mock Exam #1)
@@ -68,5 +75,125 @@ Given `data Tree a = Empty | Node a (Tree a) (Tree a)`:
 > take 5 lookAndSay
 ["1","11","21","1211","111221"]
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+### Q1 — Comprehensions, `zip` & Tail Recursion
+```haskell
+{-# LANGUAGE BangPatterns #-}
+
+rleEncode :: Eq a => [a] -> [(a, Int)]
+rleEncode []     = []
+rleEncode (x:xs) = (x, 1 + length ys) : rleEncode zs
+  where (ys, zs) = span (== x) xs
+
+rleDecode :: [(a, Int)] -> [a]
+rleDecode = concatMap (\(x, n) -> replicate n x)
+
+longestStreak :: Eq a => [a] -> Int
+longestStreak []     = 0
+longestStreak (x:xs) = go x 1 1 xs
+  where
+    go _ !best !curr [] = max best curr
+    go prev !best !curr (y:ys)
+      | y == prev = go prev best (curr + 1) ys
+      | otherwise = go y (max best curr) 1 ys
+```
+
+### Q2 — Folds & Custom Types
+```haskell
+initsF :: [a] -> [[a]]
+initsF = foldr (\x acc -> [] : map (x :) acc) [[]]
+
+newtype NonEmpty a = NE (a, [a]) deriving (Show, Eq)
+
+instance Functor NonEmpty where
+  fmap f (NE (x, xs)) = NE (f x, map f xs)
+
+instance Semigroup (NonEmpty a) where
+  NE (x, xs) <> NE (y, ys) = NE (x, xs ++ y : ys)
+```
+
+### Q3 — Trees, `Functor` & Zippers
+```haskell
+data Tree a = Empty | Node a (Tree a) (Tree a) deriving (Show, Eq)
+
+foldTree :: (a -> b -> b -> b) -> b -> Tree a -> b
+foldTree _ v Empty        = v
+foldTree f v (Node x l r) = f x (foldTree f v l) (foldTree f v r)
+
+instance Functor Tree where
+  fmap _ Empty        = Empty
+  fmap f (Node x l r) = Node (f x) (fmap f l) (fmap f r)
+
+-- (Using Crumb, Zipper, goLeft, goRight, goUp, topMost from Day 10)
+replaceSubtreeAt :: [Char] -> Tree a -> Tree a -> Maybe (Tree a)
+replaceSubtreeAt path newT tree =
+  fst . topMost . (\(_, bs) -> (newT, bs)) <$> walk path (tree, [])
+  where
+    walk []       z = Just z
+    walk ('L':ds) z = goLeft z >>= walk ds
+    walk ('R':ds) z = goRight z >>= walk ds
+    walk _        _ = Nothing
+```
+
+### Q4 — Graphs & Laziness
+```haskell
+type Graph a = [(a, [a])]
+
+shortestUnweightedPath :: Eq a => Graph a -> a -> a -> Maybe [a]
+shortestUnweightedPath g start target = bfs [] [[start]]
+  where
+    neighbors v = maybe [] id (lookup v g)
+    bfs _ [] = Nothing
+    bfs visited (path:q)
+      | curr == target      = Just (reverse path)
+      | curr `elem` visited = bfs visited q
+      | otherwise =
+          let nexts = [u : path | u <- neighbors curr, u `notElem` visited]
+          in bfs (curr : visited) (q ++ nexts)
+      where curr = head path
+
+lookAndSay :: [String]
+lookAndSay = iterate nextRow "1"
+  where nextRow s = concatMap (\(c, n) -> show n ++ [c]) (rleEncode s)
+```
+
+### Q5 — Induction & Lambda Calculus
+1. **Prove `length (xs ++ ys) == length xs + length ys`** (induction on `xs`):
+   - *Base (`xs = []`):* `length ([] ++ ys) = length ys = 0 + length ys = length [] + length ys` ✓
+   - *Inductive (`xs = x:xs'`):* Assume `length (xs' ++ ys) == length xs' + length ys`.
+     ```text
+       length ((x:xs') ++ ys)
+     = length (x : (xs' ++ ys))
+     = 1 + length (xs' ++ ys)
+     = 1 + (length xs' + length ys)   -- IH
+     = (1 + length xs') + length ys
+     = length (x:xs') + length ys
+     ```
+2. **Lambda Reduction:**
+   $(\lambda x.\, \lambda y.\, x\, (x\, y))\, (\lambda z.\, z\, w)\, y$
+   - Note $y$ is the outer argument and $w \neq y$ (no variable capture on substituting $x := (\lambda z.\, z\, w)$):
+   - $\to_\beta (\lambda y.\, (\lambda z.\, z\, w)\, ((\lambda z.\, z\, w)\, y))\, y$
+   - $\to_\beta (\lambda z.\, z\, w)\, ((\lambda z.\, z\, w)\, y)$
+   - $\to_\beta ((\lambda z.\, z\, w)\, y)\, w$
+   - $\to_\beta (y\, w)\, w \equiv y\, w\, w$
+
+### Q6 — Interpreters, Parsing & Monads
+*(Using `Parser` from Day 22 and `eval` from Day 19.)*
+```haskell
+parensDepth :: Parser Int
+parensDepth = maximum . (0 :) <$> many oneGroup
+  where
+    oneGroup = do
+      _ <- char '('
+      d <- parensDepth
+      _ <- char ')'
+      return (1 + d)
+```
+For `eval`: implement `Lit`, `Var`, `Lam`, `App` using `VClos x body closEnv`, ensuring `App` evaluates `body` under `(x, va) : closEnv`.
 
 </details>

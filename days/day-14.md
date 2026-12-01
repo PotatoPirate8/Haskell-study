@@ -81,6 +81,12 @@ map f (x:xs) = f x : map f xs      -- map.2
 - **Forgetting to state the Inductive Hypothesis clearly** (or changing universally quantified variables inside IH when a lemma needs generalization).
 - **Accumulator generalization:** Trying to prove `fastRev xs == reverse xs` fails directly unless you generalize to `fastRevAcc xs acc == reverse xs ++ acc` and prove *that* for all `acc`!
 
+### Key Tricks for Today's Practice
+- **Always choose the induction variable wisely:** In `(xs ++ ys) ++ zs`, `(++)` pattern-matches on its *first* argument, so induct on `xs` (not `ys` or `zs`!).
+- **Working backwards from LHS to RHS:** In the inductive step, simplify the LHS using definitions until the Inductive Hypothesis pattern appears, apply the IH, then apply definitions in reverse to match the RHS.
+- **Prove helper lemmas separately:** In `inorder (mirror t) == reverse (inorder t)`, `inorder` concatenates lists with `(++)`, so first note/prove `reverse (as ++ bs) == reverse bs ++ reverse as`.
+- **Generalize before inducting on accumulators:** Never try to prove `revAcc xs [] == reverse xs` directly—the accumulator changes in the recursive call (`revAcc xs (x:acc)`), so state the IH with **universally quantified `acc`** (`∀ acc. revAcc xs acc == reverse xs ++ acc`), then plug in `acc = []` at the end!
+
 ---
 
 ## 3. Practice Questions
@@ -103,5 +109,100 @@ prop_mapFusion :: (Eq c) => (b -> c) -> (a -> b) -> [a] -> Bool
 prop_mapFusion f g xs = map f (map g xs) == map (f . g) xs
 ```
 Run `all (prop_mapFusion (+1) (*2)) [[], [1], [1,2,3,4]]` in GHCi to sanity-check before writing the proof.
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **List Associativity: `(xs ++ ys) ++ zs == xs ++ (ys ++ zs)`** (induction on `xs`):
+   - **Base case (`xs = []`):**
+     - LHS: `([] ++ ys) ++ zs` $\stackrel{\text{(++).1}}{=}$ `ys ++ zs`
+     - RHS: `[] ++ (ys ++ zs)` $\stackrel{\text{(++).1}}{=}$ `ys ++ zs` ✓
+   - **Inductive case (`xs = x:xs'`):** Assume IH: `(xs' ++ ys) ++ zs == xs' ++ (ys ++ zs)`.
+     ```text
+       ((x:xs') ++ ys) ++ zs
+     =   { (++).2 }
+       (x : (xs' ++ ys)) ++ zs
+     =   { (++).2 }
+       x : ((xs' ++ ys) ++ zs)
+     =   { IH }
+       x : (xs' ++ (ys ++ zs))
+     =   { (++).2 backwards }
+       (x:xs') ++ (ys ++ zs)
+     ```
+     Matches RHS! ✓
+
+2. **Map Fusion: `map f (map g xs) == map (f . g) xs`** (induction on `xs`):
+   - **Base case (`xs = []`):**
+     - LHS: `map f (map g [])` $\stackrel{\text{map.1}}{=}$ `map f []` $\stackrel{\text{map.1}}{=}$ `[]`
+     - RHS: `map (f . g) []` $\stackrel{\text{map.1}}{=}$ `[]` ✓
+   - **Inductive case (`xs = x:xs'`):** Assume IH: `map f (map g xs') == map (f . g) xs'`.
+     ```text
+       map f (map g (x:xs'))
+     =   { map.2 }
+       map f (g x : map g xs')
+     =   { map.2 }
+       f (g x) : map f (map g xs')
+     =   { IH }
+       f (g x) : map (f . g) xs'
+     =   { definition of (.) }
+       (f . g) x : map (f . g) xs'
+     =   { map.2 backwards }
+       map (f . g) (x:xs')
+     ```
+     Matches RHS! ✓
+
+3. **Tree Size & Mirror** (induction on `t :: Tree a`):
+   - **`mirror (mirror t) == t`:**
+     - *Base (`Empty`):* `mirror (mirror Empty) = mirror Empty = Empty` ✓
+     - *Inductive (`Node x l r`):* Assume `mirror (mirror l) == l` and `mirror (mirror r) == r`:
+       ```text
+         mirror (mirror (Node x l r))
+       = mirror (Node x (mirror r) (mirror l))
+       = Node x (mirror (mirror l)) (mirror (mirror r))
+       = Node x l r   -- by both IHs
+       ```
+   - **`size (mirror t) == size t`** (with `size Empty = 0`, `size (Node _ l r) = 1 + size l + size r`):
+     - *Base (`Empty`):* `size (mirror Empty) = size Empty = 0` ✓
+     - *Inductive (`Node x l r`):* Assume `size (mirror l) == size l` and `size (mirror r) == size r`:
+       ```text
+         size (mirror (Node x l r))
+       = size (Node x (mirror r) (mirror l))
+       = 1 + size (mirror r) + size (mirror l)
+       = 1 + size r + size l   -- by IHs
+       = 1 + size l + size r   -- commutativity of (+)
+       = size (Node x l r)
+       ```
+   - **`inorder (mirror t) == reverse (inorder t)`** (using lemma `reverse (as ++ bs) == reverse bs ++ reverse as`):
+     - *Base (`Empty`):* `inorder (mirror Empty) = [] = reverse [] = reverse (inorder Empty)` ✓
+     - *Inductive (`Node x l r`):* Assume IHs for `l` and `r`:
+       ```text
+         inorder (mirror (Node x l r))
+       = inorder (Node x (mirror r) (mirror l))
+       = inorder (mirror r) ++ [x] ++ inorder (mirror l)
+       = reverse (inorder r) ++ [x] ++ reverse (inorder l)          -- by IHs
+       = reverse (inorder r) ++ reverse [x] ++ reverse (inorder l)  -- reverse [x] == [x]
+       = reverse (inorder l ++ [x] ++ inorder r)                    -- reverse-append lemma
+       = reverse (inorder (Node x l r))
+       ```
+
+4. **Accumulator Proof: `∀ acc. revAcc xs acc == reverse xs ++ acc`** (induction on `xs`):
+   - **Base case (`xs = []`):**
+     - LHS: `revAcc [] acc = acc`
+     - RHS: `reverse [] ++ acc = [] ++ acc = acc` ✓
+   - **Inductive case (`xs = x:xs'`):** Assume IH: `∀ a. revAcc xs' a == reverse xs' ++ a`.
+     ```text
+       revAcc (x:xs') acc
+     =   { def of revAcc }
+       revAcc xs' (x:acc)
+     =   { IH with a := (x:acc) }
+       reverse xs' ++ (x:acc)
+     =   { (x:acc) == [x] ++ acc, and associativity of (++) }
+       (reverse xs' ++ [x]) ++ acc
+     =   { def of reverse }
+       reverse (x:xs') ++ acc
+     ```
+   - **Deduction:** Setting `acc = []` gives `revAcc xs [] == reverse xs ++ [] == reverse xs`. ✓
 
 </details>

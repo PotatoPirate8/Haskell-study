@@ -62,6 +62,13 @@ A function is **tail-recursive** if the recursive call is the **outermost** oper
 - **Infinite recursion on negative inputs:** `fact n = n * fact (n - 1)` diverges for `n < 0` unless guarded (`n <= 0`).
 - **Quadratic `++` in `reverse`:** `reverse (x:xs) = reverse xs ++ [x]` is $O(n^2)$. The tail-recursive accumulator version `go acc (x:xs) = go (x:acc) xs` is $O(n)$.
 
+### Key Tricks for Today's Practice
+- **Guard numeric countdowns:** In `myReplicate`, `myIndex`, and `factTR`, check `n <= 0` (or `n < 0`) so negative numbers cannot trigger infinite recursion.
+- **Two base cases for `msort`:** Both `msort [] = []` and `msort [x] = [x]` are mandatory—splitting a 1-element list with `halve` produces `([], [x])`, which would recurse forever without `[x]`.
+- **Two-accumulator Fibonacci (`fibTR`):** Instead of calling `fib (n-1) + fib (n-2)`, carry `(a, b) = (fib i, fib (i+1))` and step with `go b (a + b) (k - 1)` for $O(n)$ time.
+- **`maxListTR` base value:** Start the accumulator at the first element `x` (`go x xs`) and return `Maybe a` (`Nothing` on `[]`) instead of assuming a dummy minimum value.
+- **Mutual recursion:** `myEven 0 = True` / `myEven n = myOdd (n - 1)` paired with `myOdd 0 = False` / `myOdd n = myEven (n - 1)`.
+
 ---
 
 ## 3. Practice Questions
@@ -95,5 +102,97 @@ A function is **tail-recursive** if the recursive call is the **outermost** oper
 > maxListTR ([] :: [Int])
 Nothing
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **Standard List Recursion:**
+   ```haskell
+   myAnd :: [Bool] -> Bool
+   myAnd []     = True
+   myAnd (b:bs) = b && myAnd bs
+
+   myConcat :: [[a]] -> [a]
+   myConcat []       = []
+   myConcat (xs:xss) = xs ++ myConcat xss
+
+   myReplicate :: Int -> a -> [a]
+   myReplicate n x
+     | n <= 0    = []
+     | otherwise = x : myReplicate (n - 1) x
+
+   myIndex :: [a] -> Int -> a
+   myIndex [] _     = error "myIndex: index out of bounds"
+   myIndex (x:_) 0  = x
+   myIndex (_:xs) n
+     | n < 0     = error "myIndex: negative index"
+     | otherwise = myIndex xs (n - 1)
+
+   myElem :: Eq a => a -> [a] -> Bool
+   myElem _ [] = False
+   myElem y (x:xs)
+     | y == x    = True
+     | otherwise = myElem y xs
+   ```
+2. **Merge Sort:**
+   ```haskell
+   halve :: [a] -> ([a], [a])
+   halve xs = splitAt (length xs `div` 2) xs
+
+   merge :: Ord a => [a] -> [a] -> [a]
+   merge [] ys = ys
+   merge xs [] = xs
+   merge (x:xs) (y:ys)
+     | x <= y    = x : merge xs (y:ys)
+     | otherwise = y : merge (x:xs) ys
+
+   msort :: Ord a => [a] -> [a]
+   msort []  = []
+   msort [x] = [x]
+   msort xs  = merge (msort ls) (msort rs)
+     where (ls, rs) = halve xs
+   ```
+3. **Tail Recursion Conversions:**
+   ```haskell
+   {-# LANGUAGE BangPatterns #-}
+
+   factTR :: Integer -> Integer
+   factTR n = go 1 n
+     where
+       go !acc k
+         | k <= 1    = acc
+         | otherwise = go (acc * k) (k - 1)
+
+   reverseTR :: [a] -> [a]
+   reverseTR = go []
+     where
+       go acc []     = acc
+       go acc (x:xs) = go (x : acc) xs
+
+   fibTR :: Int -> Integer
+   fibTR n = go 0 1 n
+     where
+       go !a _ 0  = a
+       go !a !b k = go b (a + b) (k - 1)
+
+   maxListTR :: Ord a => [a] -> Maybe a
+   maxListTR []     = Nothing
+   maxListTR (x:xs) = Just (go x xs)
+     where
+       go m []     = m
+       go m (y:ys) = go (max m y) ys
+   ```
+4. **Mutual Recursion:**
+   ```haskell
+   myEven :: Int -> Bool
+   myEven 0 = True
+   myEven n = myOdd (n - 1)
+
+   myOdd :: Int -> Bool
+   myOdd 0 = False
+   myOdd n = myEven (n - 1)
+   ```
 
 </details>

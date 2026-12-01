@@ -79,6 +79,12 @@ Just (myTree, []) >>= goLeft >>= goRight >>= Just . modify (*10)
 - **Mixing up `LeftCrumb` and `RightCrumb` fields:** When going **left**, you store the **right** subtree in `LeftCrumb`; when going **up** from `LeftCrumb x r`, the current focus `t` goes back on the **left** (`Node x t r`).
 - **Forgetting `Maybe` on `goLeft`/`goRight`/`goUp`:** Trying to move past `Empty` or above the root must fail gracefully (or return `Maybe`) rather than crashing.
 
+### Key Tricks for Today's Practice
+- **`ListZipper` invariant:** Store `(xs, bs)` where `xs` is from the cursor forward and `bs` is the prefix *in reverse*. Moving forward/back is just moving the head from one list to the other (`O(1)`), and `toList` restores the full list with `reverse bs ++ xs`.
+- **Tree zipper mnemonic:** `LeftCrumb x r` means *"I stepped left, saving parent `x` and right sibling `r`"*, so `goUp` puts the current focus `t` back on the left: `Node x t r`.
+- **Path & search chaining:** Fold `[Dir]` over `Zipper` using `>>=` (`goLeft z >>= followPath ds`). In `findNode`, check the focus first, try the left subtree (`goLeft z >>= go`), and only fall back to the right subtree on `Nothing`.
+- **Rose tree siblings = embedded list zipper:** Each `RoseCrumb` holds `(parentValue, leftSiblingsReversed, rightSiblings)`, so moving to the next sibling shifts `c` onto `ls` and pops `r` from `rs`, and `goUpRose` rebuilds `Rose p (reverse ls ++ [c] ++ rs)`.
+
 ---
 
 ## 3. Practice Questions
@@ -101,5 +107,79 @@ Just (myTree, []) >>= goLeft >>= goRight >>= Just . modify (*10)
 > fmap (fst . topMost . modify (*100)) (Just (t, []) >>= goLeft >>= goLeft)
 Just (Node 1 (Node 2 (Node 400 Empty Empty) Empty) (Node 3 Empty Empty))
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **List Zipper:**
+   ```haskell
+   type ListZipper a = ([a], [a])
+
+   fromListZ :: [a] -> ListZipper a
+   fromListZ xs = (xs, [])
+
+   toListZ :: ListZipper a -> [a]
+   toListZ (xs, bs) = reverse bs ++ xs
+
+   goForward :: ListZipper a -> Maybe (ListZipper a)
+   goForward (x:xs, bs) = Just (xs, x:bs)
+   goForward ([],   _)  = Nothing
+
+   goBack :: ListZipper a -> Maybe (ListZipper a)
+   goBack (xs, b:bs) = Just (b:xs, bs)
+   goBack (_,  [])   = Nothing
+
+   replaceHead :: a -> ListZipper a -> Maybe (ListZipper a)
+   replaceHead y (_:xs, bs) = Just (y:xs, bs)
+   replaceHead _ ([],   _)  = Nothing
+
+   insertAt :: a -> ListZipper a -> ListZipper a
+   insertAt y (xs, bs) = (y:xs, bs)
+   ```
+2. **Tree Zipper Core:**
+   ```haskell
+   attach :: Tree a -> Zipper a -> Zipper a
+   attach t (_, bs) = (t, bs)
+   -- (goLeft, goRight, goUp, modify, topMost as in Section 2)
+   ```
+3. **Navigation by Path & Search:**
+   ```haskell
+   data Dir = L | R deriving (Show, Eq)
+
+   followPath :: [Dir] -> Zipper a -> Maybe (Zipper a)
+   followPath []     z = Just z
+   followPath (L:ds) z = goLeft z >>= followPath ds
+   followPath (R:ds) z = goRight z >>= followPath ds
+
+   findNode :: Eq a => a -> Tree a -> Maybe (Zipper a)
+   findNode x tree = go (tree, [])
+     where
+       go (Empty, _) = Nothing
+       go z@(Node y _ _, _)
+         | x == y    = Just z
+         | otherwise = case goLeft z >>= go of
+                         Just found -> Just found
+                         Nothing    -> goRight z >>= go
+   ```
+4. **Rose Tree Zipper:**
+   ```haskell
+   data Rose a = Rose a [Rose a] deriving (Show, Eq)
+   data RoseCrumb a = RoseCrumb a [Rose a] [Rose a] deriving (Show, Eq)
+   type RoseZipper a = (Rose a, [RoseCrumb a])
+
+   goDownFirst :: RoseZipper a -> Maybe (RoseZipper a)
+   goDownFirst (Rose x (c:cs), bs) = Just (c, RoseCrumb x [] cs : bs)
+   goDownFirst (Rose _ [],     _)  = Nothing
+
+   goRightSibling :: RoseZipper a -> Maybe (RoseZipper a)
+   goRightSibling (c, RoseCrumb p ls (r:rs) : bs) = Just (r, RoseCrumb p (c:ls) rs : bs)
+   goRightSibling (_, _)                          = Nothing
+
+   goUpRose :: RoseZipper a -> Maybe (RoseZipper a)
+   goUpRose (c, RoseCrumb p ls rs : bs) = Just (Rose p (reverse ls ++ [c] ++ rs), bs)
+   goUpRose (_, [])                     = Nothing
+   ```
 
 </details>

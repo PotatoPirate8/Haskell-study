@@ -60,6 +60,12 @@ For example, a broken instance that sets `fmap g (Node x l r) = Node (g x) Empty
 - **Two-parameter types:** For `data Pair a b = Pair a b` or `Either a b`, you must partially apply the first parameter: `instance Functor (Pair a) where fmap f (Pair x y) = Pair x (f y)`.
 - **Contravariant positions:** If `a` appears as an *input* to a stored function (e.g., `newtype Predicate a = Pred (a -> Bool)`), you cannot write a `Functor` instance for it!
 
+### Key Tricks for Today's Practice
+- **Mechanical `fmap` recipe:** In any `data T a`, leave non-`a` constructors/fields unchanged (`Val n -> Val n`, `Err e -> Err e`), apply `f` directly to `a` fields (`Var x -> Var (f x)`), and apply `fmap f` recursively to sub-structures (`map (fmap f) cs` inside `Rose`).
+- **Breaking Functor laws on purpose:** Any `fmap` that reverses, drops, or duplicates elements in a wrapper type immediately breaks `fmap id == id` (and usually composition too).
+- **Peeling nested Functors:** Each `fmap` peels one layer (`* -> *`), so `(fmap . fmap) (+1)` reaches two layers deep (`Maybe [Int]` or `[Tree Int]`).
+- **Function Functor intuition:** Substitute `f = (->) r` into `fmap :: (a -> b) -> f a -> f b` to get `(a -> b) -> (r -> a) -> (r -> b)`—the exact type of `(.)`!
+
 ---
 
 ## 3. Practice Questions
@@ -87,5 +93,70 @@ Just [2,3,4]
 > fmap (*2) (+3) 10
 26
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **`Functor` Instances:**
+   ```haskell
+   data Box a = Box a deriving (Show, Eq)
+   instance Functor Box where
+     fmap f (Box x) = Box (f x)
+
+   data LTree a = LLeaf a | LNode (LTree a) (LTree a) deriving (Show, Eq)
+   instance Functor LTree where
+     fmap f (LLeaf x)   = LLeaf (f x)
+     fmap f (LNode l r) = LNode (fmap f l) (fmap f r)
+
+   data Expr a = Val Int | Var a | Add (Expr a) (Expr a) deriving (Show, Eq)
+   instance Functor Expr where
+     fmap _ (Val n)   = Val n
+     fmap f (Var x)   = Var (f x)
+     fmap f (Add l r) = Add (fmap f l) (fmap f r)
+
+   data Result e a = Err e | Ok a deriving (Show, Eq)
+   instance Functor (Result e) where
+     fmap _ (Err e) = Err e
+     fmap f (Ok x)  = Ok (f x)
+
+   data Rose a = Rose a [Rose a] deriving (Show, Eq)
+   instance Functor Rose where
+     fmap f (Rose x cs) = Rose (f x) (map (fmap f) cs)
+   ```
+2. **Verify Laws (Equational Proof + Unlawful Example):**
+   - **Law 1 (`fmap id t == t`) by structural induction on `t :: LTree a`:**
+     - *Base (`t = LLeaf x`):* `fmap id (LLeaf x) = LLeaf (id x) = LLeaf x` ✓
+     - *Inductive (`t = LNode l r`):* Assume `fmap id l == l` and `fmap id r == r`.
+       `fmap id (LNode l r) = LNode (fmap id l) (fmap id r) = LNode l r` ✓
+   - **Law 2 (`fmap (g . h) t == (fmap g . fmap h) t`) by induction on `t`:**
+     - *Base (`t = LLeaf x`):* `fmap (g . h) (LLeaf x) = LLeaf ((g . h) x) = LLeaf (g (h x)) = fmap g (LLeaf (h x)) = fmap g (fmap h (LLeaf x))` ✓
+     - *Inductive (`t = LNode l r`):* Assume IH for `l` and `r`:
+       `fmap (g . h) (LNode l r) = LNode (fmap (g . h) l) (fmap (g . h) r) = LNode (fmap g (fmap h l)) (fmap g (fmap h r)) = fmap g (LNode (fmap h l) (fmap h r)) = (fmap g . fmap h) (LNode l r)` ✓
+   - **Unlawful `[a]` wrapper:**
+     ```haskell
+     newtype BadList a = BadList [a] deriving (Show, Eq)
+     instance Functor BadList where
+       fmap f (BadList xs) = BadList (reverse (map f xs))
+     -- GHCi failure: fmap id (BadList [1,2,3]) == BadList [3,2,1] /= BadList [1,2,3]
+     ```
+3. **Nested Functors:**
+   ```haskell
+   incMaybeList :: Maybe [Int] -> Maybe [Int]
+   incMaybeList = (fmap . fmap) (+1)
+
+   incListTree :: [Tree Int] -> [Tree Int]
+   incListTree = (fmap . fmap) (+1)
+   ```
+4. **Function Functor Trace:**
+   ```text
+     (fmap (*2) (+3)) 10
+   = ((*2) . (+3)) 10
+   = (*2) ((+3) 10)
+   = (*2) 13
+   = 26
+   ```
+   For `((->) r)`, `fmap` has type `(a -> b) -> (r -> a) -> (r -> b)`, which lifts a post-processing function `(a -> b)` onto the output of `(r -> a)` via `(.)`.
 
 </details>

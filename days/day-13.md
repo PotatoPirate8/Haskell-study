@@ -62,6 +62,12 @@ Look at why `dfsInd` always terminates: every successful `match` removes `v` fro
 - **Self-loops in `Context`:** If `v` has an edge to itself, inserting/matching `v` must handle `(label, v)` consistently (not duplicating or losing the self-edge, and removing it from `g'` during `match`).
 - **Assuming `(&)` pattern matches arbitrarily:** Unlike lists where `(x:xs)` matches the head, `match v g` searches `g` for *any* specified node `v` and rebuilds the remaining graph `g'` without `v` (adjusting remaining contexts so edges touching `v` are removed).
 
+### Key Tricks for Today's Practice
+- **`ufold` is just `foldr` for `Gr`:** Replace `Empty` with the base value and `(c :& g)` with `f c (ufold f base g)`. Then `nodes` and `gmap` become 1-liners!
+- **Why `match` must clean *both* halves of `Gr`:** In `c :& g`, edges touching `target` may appear inside `target`'s own `Context` (pointing into `g`) **or** inside outer contexts above `target`. Collect those incident edges into `target`'s returned `Context` and filter `(/= target) . snd` out of every remaining context.
+- **Reversing a graph with `gmap`:** Reversing every directed edge simply swaps each context's `inEdges` and `outEdges` tuple slots: `(\(inE, v, lbl, outE) -> (outE, v, lbl, inE))`.
+- **BFS via `match`:** Identical to `dfsInd`, except append outgoing neighbors to the **back** of the queue (`vs ++ map snd out`).
+
 ---
 
 ## 3. Practice Questions
@@ -89,5 +95,94 @@ Look at why `dfsInd` always terminates: every successful `match` removes `v` fro
 > outdeg 1 (grev cycleGr) == indeg 1 cycleGr
 True
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **Inductive Graph Primitives:**
+   ```haskell
+   type Node = Int
+   type Adj b = [(b, Node)]
+   type Context a b = (Adj b, Node, a, Adj b)
+   data Gr a b = Empty | Context a b :& Gr a b deriving (Show, Eq)
+   infixr 5 :&
+
+   isEmpty :: Gr a b -> Bool
+   isEmpty Empty = True
+   isEmpty _     = False
+
+   ufold :: (Context a b -> c -> c) -> c -> Gr a b -> c
+   ufold _ base Empty    = base
+   ufold f base (c :& g) = f c (ufold f base g)
+
+   nodes :: Gr a b -> [Node]
+   nodes = ufold (\(_, v, _, _) acc -> v : acc) []
+
+   match :: Node -> Gr a b -> (Maybe (Context a b), Gr a b)
+   match _ Empty = (Nothing, Empty)
+   match target (c@(inE, v, lbl, outE) :& g)
+     | v == target =
+         let (extraIn, extraOut, gClean) = stripNode target g
+             selfEdges = [(b, target) | (b, u) <- outE, u == target]
+                      ++ [(b, target) | (b, u) <- inE,  u == target]
+             inClean   = [(b, u) | (b, u) <- inE,  u /= target] ++ extraIn
+             outClean  = [(b, u) | (b, u) <- outE, u /= target] ++ extraOut ++ take 1 selfEdges
+         in (Just (inClean, v, lbl, outClean), gClean)
+     | otherwise =
+         case match target g of
+           (Nothing, g') -> (Nothing, c :& g')
+           (Just (mIn, mv, mLbl, mOut), g') ->
+             let toTarget   = [(b, v) | (b, u) <- outE, u == target]
+                 fromTarget = [(b, v) | (b, u) <- inE,  u == target]
+                 c' = ( filter ((/= target) . snd) inE
+                      , v
+                      , lbl
+                      , filter ((/= target) . snd) outE
+                      )
+             in (Just (mIn ++ toTarget, mv, mLbl, mOut ++ fromTarget), c' :& g')
+     where
+       stripNode _ Empty = ([], [], Empty)
+       stripNode t ((i, u, l, o) :& rest) =
+         let (ei, eo, rest') = stripNode t rest
+             toT   = [(b, u) | (b, w) <- o, w == t]
+             fromT = [(b, u) | (b, w) <- i, w == t]
+             i'    = filter ((/= t) . snd) i
+             o'    = filter ((/= t) . snd) o
+         in (toT ++ ei, fromT ++ eo, (i', u, l, o') :& rest')
+   ```
+2. **Algorithms via `match` and `ufold`:**
+   ```haskell
+   bfsInd :: [Node] -> Gr a b -> [Node]
+   bfsInd []     _     = []
+   bfsInd _      Empty = []
+   bfsInd (v:vs) g =
+     case match v g of
+       (Nothing, g')             -> bfsInd vs g'
+       (Just (_, _, _, out), g') -> v : bfsInd (vs ++ map snd out) g'
+
+   indeg :: Node -> Gr a b -> Int
+   indeg v g = case fst (match v g) of
+     Nothing             -> 0
+     Just (inE, _, _, _) -> length inE
+
+   outdeg :: Node -> Gr a b -> Int
+   outdeg v g = case fst (match v g) of
+     Nothing              -> 0
+     Just (_, _, _, outE) -> length outE
+
+   gmap :: (Context a b -> Context c d) -> Gr a b -> Gr c d
+   gmap f = ufold (\c acc -> f c :& acc) Empty
+
+   grev :: Gr a b -> Gr a b
+   grev = gmap (\(inE, v, lbl, outE) -> (outE, v, lbl, inE))
+   ```
+3. **Trace Exercise (`1 -> 2 -> 3 -> 1`):**
+   - Start: `dfsInd [1] g`, where `g` has nodes `{1, 2, 3}` with edges `1->2, 2->3, 3->1`.
+   - Step 1: `match 1 g` returns `out = [2]` and `g1` containing `{2, 3}` with edge `2->3` (all edges touching `1` removed). Emits `1`, recurses `dfsInd [2] g1`.
+   - Step 2: `match 2 g1` returns `out = [3]` and `g2` containing `{3}` (no edges). Emits `2`, recurses `dfsInd [3] g2`.
+   - Step 3: `match 3 g2` returns `out = []` (since `1` was already removed!) and `g3 = Empty`. Emits `3`, recurses `dfsInd [] Empty = []`.
+   - Result: `[1, 2, 3]` (terminates without any `visited` list!).
 
 </details>

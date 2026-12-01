@@ -31,6 +31,11 @@ Key design habits for multi-part exam files:
    - Only then wrap it in an `IO` REPL loop.
 3. **Use `Either String` / `Maybe`** so invalid syntax or unbound variables never crash your program.
 
+### Key Tricks for Today's Practice
+- **Parsing `let` vs `+` cleanly:** Put `pLet <|> chainl1 pTerm (symbol "+" *> pure Add)` at the top expression level (`pExpr`) so `let x = ... in ...` can appear inside `(let x = 10 in x) + x` too!
+- **Avoiding keyword/variable collisions:** Because `"let"` and `"in"` are also lowercase words, put `pLet` **before** `Var <$> ident` (or check `x `notElem` ["let", "in"]` inside `ident`) so `"let"` isn't misparsed as a variable name!
+- **Full-consumption check in `runEval` / `repl`:** Filter parser results `[e | (e, "") <- parse pExpr line]` so trailing garbage like `"1 +"` or `"2 3"` triggers `"Parse error"` instead of silently succeeding on a prefix.
+
 ---
 
 ## 3. Practice Questions (End-to-End Mini Language)
@@ -61,6 +66,124 @@ Build a tiny REPL calculator/expression evaluator in `MiniLang.hs`:
 Right 20
 > runEval "let x = 1 in (let x = 10 in x) + x"
 Right 11
+```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+```haskell
+module MiniLang where
+
+import Control.Applicative (Alternative(..))
+import Data.Char (isDigit, isLower)
+import System.IO (hFlush, stdout)
+
+data Expr
+  = Lit Int
+  | Var String
+  | Add Expr Expr
+  | Mul Expr Expr
+  | Let String Expr Expr
+  deriving (Show, Eq)
+
+-- === Parser (from Day 22) ===
+newtype Parser a = P (String -> [(a, String)])
+parse :: Parser a -> String -> [(a, String)]
+parse (P p) = p
+
+item :: Parser Char
+item = P (\inp -> case inp of [] -> []; (x:xs) -> [(x, xs)])
+
+instance Functor Parser where
+  fmap g p = P (\inp -> [(g v, out) | (v, out) <- parse p inp])
+instance Applicative Parser where
+  pure v = P (\inp -> [(v, inp)])
+  pg <*> px = P (\inp -> [(g x, out2) | (g, out1) <- parse pg inp, (x, out2) <- parse px out1])
+instance Monad Parser where
+  p >>= f = P (\inp -> concat [parse (f v) out | (v, out) <- parse p inp])
+instance Alternative Parser where
+  empty = P (const [])
+  p <|> q = P (\inp -> case parse p inp of [] -> parse q inp; res -> res)
+
+sat :: (Char -> Bool) -> Parser Char
+sat p = item >>= \c -> if p c then return c else empty
+
+char :: Char -> Parser Char
+char c = sat (== c)
+
+string :: String -> Parser String
+string []     = return []
+string (c:cs) = (:) <$> char c <*> string cs
+
+space :: Parser ()
+space = many (sat (== ' ')) >> return ()
+
+token :: Parser a -> Parser a
+token p = space *> p <* space
+
+symbol :: String -> Parser String
+symbol s = token (string s)
+
+nat :: Parser Int
+nat = read <$> some (sat isDigit)
+
+int :: Parser Int
+int = (char '-' *> (negate <$> nat)) <|> nat
+
+ident :: Parser String
+ident = do
+  w <- token (some (sat isLower))
+  if w `elem` ["let", "in"] then empty else return w
+
+chainl1 :: Parser a -> Parser (a -> a -> a) -> Parser a
+chainl1 p op = p >>= rest
+  where rest a = (do f <- op; b <- p; rest (f a b)) <|> return a
+
+pExpr, pTerm, pFactor, pLet :: Parser Expr
+pExpr   = pLet <|> chainl1 pTerm (symbol "+" *> pure Add)
+pTerm   = chainl1 pFactor (symbol "*" *> pure Mul)
+pFactor = (symbol "(" *> pExpr <* symbol ")")
+      <|> (Lit <$> token int)
+      <|> (Var <$> ident)
+pLet    = do
+  _  <- symbol "let"
+  x  <- ident
+  _  <- symbol "="
+  e1 <- pExpr
+  _  <- symbol "in"
+  e2 <- pExpr
+  return (Let x e1 e2)
+
+-- === Evaluator ===
+eval :: [(String, Int)] -> Expr -> Either String Int
+eval _   (Lit n)       = Right n
+eval env (Var x)       = maybe (Left ("Unbound variable: " ++ x)) Right (lookup x env)
+eval env (Add l r)     = (+) <$> eval env l <*> eval env r
+eval env (Mul l r)     = (*) <$> eval env l <*> eval env r
+eval env (Let x e1 e2) = do
+  v1 <- eval env e1
+  eval ((x, v1) : env) e2
+
+runEval :: String -> Either String Int
+runEval s = case [ast | (ast, "") <- parse pExpr s] of
+  (ast:_) -> eval [] ast
+  []      -> Left "Parse error"
+
+-- === Interactive REPL ===
+repl :: IO ()
+repl = do
+  putStr "> "
+  hFlush stdout
+  line <- getLine
+  if line == ":q"
+    then return ()
+    else do
+      case runEval line of
+        Left err  -> putStrLn err
+        Right val -> print val
+      repl
 ```
 
 </details>

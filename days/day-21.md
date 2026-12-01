@@ -76,6 +76,11 @@ g <$> fa <*> fb <*> fc
 - **Writing `Applicative` without `Functor`:** GHC requires a `Functor f` instance before `instance Applicative f`.
 - **Wrong `pure` for `ZipList`:** In `ZipList`, `pure x` *must* be `repeat x` (infinite!), not `[x]`, otherwise `pure id <*> ZipList [1,2,3]` truncates to `[1]` and breaks the Identity law!
 
+### Key Tricks for Today's Practice
+- **Making `pure` lawful on zip-like structures (`ZipList`, `Tree`):** In `ZipList`, `pure x = ZipList (repeat x)`; similarly, for a zip-style `Applicative Tree`, `pure x` must be an **infinite tree** (`Node x (pure x) (pure x)`) so `pure id <*> t == t` works for trees of any shape!
+- **Why `Val err` accumulates errors while `Monad` cannot:** `(<*>)` evaluates *both* `f` and `x` independently before combining (`Invalid e1 <*> Invalid e2 = Invalid (e1 ++ e2)`). In contrast, `(>>=) :: m a -> (a -> m b) -> m b` *needs* an `a` from the left side before it can even call the right-hand continuation!
+- **`mySequenceA` via `foldr`:** Fold from the right starting at `pure []`, using `(:) <$> fx <*> acc` (or `liftA2 (:)`) to prepend each element inside the `Applicative` context.
+
 ---
 
 ## 3. Practice Questions
@@ -103,5 +108,67 @@ Nothing
 > Valid (,) <*> Invalid ["bad name"] <*> Invalid ["bad age"]
 Invalid ["bad name","bad age"]
 ```
+
+</details>
+
+<details>
+<summary>Solutions</summary>
+
+1. **`Applicative` Instances:**
+   ```haskell
+   data Box a = Box a deriving (Show, Eq)
+   instance Functor Box where
+     fmap f (Box x) = Box (f x)
+   instance Applicative Box where
+     pure = Box
+     Box f <*> Box x = Box (f x)
+
+   data Result e a = Err e | Ok a deriving (Show, Eq)
+   instance Functor (Result e) where
+     fmap _ (Err e) = Err e
+     fmap f (Ok x)  = Ok (f x)
+   instance Applicative (Result e) where
+     pure = Ok
+     Err e <*> _   = Err e
+     Ok f  <*> res = fmap f res
+
+   newtype ZipList a = ZipList [a] deriving (Show, Eq)
+   instance Functor ZipList where
+     fmap f (ZipList xs) = ZipList (map f xs)
+   instance Applicative ZipList where
+     pure x = ZipList (repeat x)
+     ZipList fs <*> ZipList xs = ZipList (zipWith ($) fs xs)
+
+   data Tree a = Empty | Node a (Tree a) (Tree a) deriving (Show, Eq)
+   instance Functor Tree where
+     fmap _ Empty        = Empty
+     fmap f (Node x l r) = Node (f x) (fmap f l) (fmap f r)
+   instance Applicative Tree where
+     pure x = Node x (pure x) (pure x)
+     Empty <*> _                    = Empty
+     _ <*> Empty                    = Empty
+     Node f fl fr <*> Node x xl xr  = Node (f x) (fl <*> xl) (fr <*> xr)
+   ```
+2. **Accumulating Validation (`Val`):**
+   ```haskell
+   data Val err a = Invalid [err] | Valid a deriving (Show, Eq)
+   instance Functor (Val err) where
+     fmap _ (Invalid es) = Invalid es
+     fmap f (Valid x)    = Valid (f x)
+   instance Applicative (Val err) where
+     pure = Valid
+     Invalid e1 <*> Invalid e2 = Invalid (e1 ++ e2)
+     Invalid e1 <*> _          = Invalid e1
+     _          <*> Invalid e2 = Invalid e2
+     Valid f    <*> Valid x    = Valid (f x)
+   ```
+   **Why `Monad` cannot do this:** `(>>=) :: Val err a -> (a -> Val err b) -> Val err b` can only produce a `Val err b` by passing an `a` into the continuation `k`. If the left side is `Invalid e1`, there is no `a` to pass to `k`, so `(>>=)` must short-circuit with `Invalid e1` and can never inspect errors from the second computation.
+3. **Combinator Practice:**
+   ```haskell
+   mySequenceA :: Applicative f => [f a] -> f [a]
+   mySequenceA = foldr (\fx acc -> (:) <$> fx <*> acc) (pure [])
+   -- mySequenceA [Just 1, Just 2, Just 3]   == Just [1,2,3]
+   -- mySequenceA [Just 1, Nothing, Just 3] == Nothing
+   ```
 
 </details>
