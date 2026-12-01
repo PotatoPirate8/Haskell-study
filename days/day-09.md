@@ -1,0 +1,91 @@
+[← Previous: Day 08](day-08.md) | [Index](../README.md) | [Next: Day 10 →](day-10.md)
+
+# Day 09 — Functors & Functor Laws
+
+- **Phase:** 2 — Typeclasses, Trees, Functors & Zippers
+- **Syllabus:** Week 5 (Lectures 13–15, Lab 9–10)
+- **Topics:** Functors
+- **Target Time:** 1.5–2 hours
+
+---
+
+## 1. Reading Material
+
+- **Course Notes:** Week 5 Lectures 13–15 (Functors) & Lab 9–10.
+- **Supplementary Reading (Optional):**
+  - *Programming in Haskell* (Hutton): Ch. 12 (Monads and More, §12.1 Functors).
+  - *Learn You a Haskell*: Ch. 7 (*The Functor typeclass*) & Ch. 11 (*Functors, Applicative Functors and Monoids*).
+
+---
+
+## 2. How It Works
+
+### What Is a `Functor`?
+A `Functor` is any **type constructor of kind `* -> *`** (a container or computational context taking one type parameter) whose contents can be mapped over while **preserving structure**:
+```haskell
+class Functor f where
+  fmap :: (a -> b) -> f a -> f b
+
+-- Infix operator alias in Data.Functor / Prelude:
+-- (<$>) :: Functor f => (a -> b) -> f a -> f b
+-- (<$>) = fmap
+```
+
+Check kinds in GHCi using `:k`!
+- `Tree` has kind `* -> *` (valid `Functor` candidate).
+- `Either e` has kind `* -> *` (valid `Functor`—maps over `Right`, leaves `Left` untouched).
+- `Int` has kind `*` (cannot be a `Functor`).
+
+```haskell
+data Tree a = Empty | Node a (Tree a) (Tree a) deriving (Show, Eq)
+
+instance Functor Tree where
+  fmap _ Empty        = Empty
+  fmap g (Node x l r) = Node (g x) (fmap g l) (fmap g r)
+
+-- Function Functor: ((->) r)
+-- fmap f g = f . g
+```
+
+### The Two Functor Laws (Exam Classic!)
+Every lawful `Functor` instance must satisfy:
+1. **Identity:** `fmap id == id`
+2. **Composition:** `fmap (g . h) == fmap g . fmap h`
+
+Why do the laws matter? They guarantee `fmap` **only transforms values** and never drops, duplicates, reorders, or alters the container shape!
+For example, a broken instance that sets `fmap g (Node x l r) = Node (g x) Empty Empty` typechecks, **but violates both Functor laws**.
+
+### Common Pitfalls
+- **Writing `instance Functor (Tree a)`:** Wrong! `Functor` takes the type constructor `Tree`, **not** `Tree a`.
+- **Two-parameter types:** For `data Pair a b = Pair a b` or `Either a b`, you must partially apply the first parameter: `instance Functor (Pair a) where fmap f (Pair x y) = Pair x (f y)`.
+- **Contravariant positions:** If `a` appears as an *input* to a stored function (e.g., `newtype Predicate a = Pred (a -> Bool)`), you cannot write a `Functor` instance for it!
+
+---
+
+## 3. Practice Questions
+
+1. **Write `Functor` Instances:** Implement `Functor` from scratch (without `deriving Functor`) for:
+   - `data Box a = Box a`
+   - `data LTree a = LLeaf a | LNode (LTree a) (LTree a)`
+   - `data Expr a = Val Int | Var a | Add (Expr a) (Expr a)` (note: `fmap` renames variables!)
+   - `data Result e a = Err e | Ok a`
+   - `data Rose a = Rose a [Rose a]`
+2. **Verify Laws (Equational Proof + GHCi):**
+   - Prove both Functor laws by structural induction for `LTree`.
+   - Write an unlawful `Functor` instance for `[a]` (e.g., reversing or duplicating elements) and demonstrate in GHCi which Functor law fails.
+3. **Nested Functors:** Use `fmap . fmap` (or `(<$>)` twice) to apply `(+1)` inside `Maybe [Int]` and `[Tree Int]` without pattern matching.
+4. **Function Functor:** Trace `(fmap (*2) (+3)) 10` and explain why `fmap` on `(->) r` is function composition `(.)`.
+
+<details>
+<summary>GHCi Verification Checks</summary>
+
+```ghci
+> fmap (+1) (Add (Var "x") (Val 3))
+-- wait: if Var holds Int, fmap (+1) (Add (Var 2) (Val 3)) == Add (Var 3) (Val 3)
+> (fmap . fmap) (+1) (Just [1, 2, 3])
+Just [2,3,4]
+> fmap (*2) (+3) 10
+26
+```
+
+</details>

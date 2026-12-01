@@ -1,0 +1,93 @@
+[Index](../README.md) | [Next: Day 02 →](day-02.md)
+
+# Day 01 — Setup, Haskell Scripts & Basic Types
+
+- **Phase:** 1 — Core Foundations & Fluency
+- **Syllabus:** Week 1 (Lectures 1–3, Lab 1–2)
+- **Topics:** Introduction to Functional Programming, Getting Started with Haskell, Haskell Script, Basic Types
+- **Target Time:** 1.5 hours
+
+---
+
+## 1. Reading Material
+
+- **Course Notes:** Week 1 Lectures 1–3 & Lab 1–2 (*Install Haskell*, *Getting Started with Haskell*).
+- **Supplementary Reading (Optional):**
+  - *Programming in Haskell* (Graham Hutton, 2nd ed.): Ch. 1 (Introduction), Ch. 2 (First Steps), Ch. 3 (Types and Classes, §§3.1–3.4).
+  - *Learn You a Haskell for Great Good!* (LYAH): Ch. 1 (*Ready, Set, Go!*) & Ch. 2 (*Types and Typeclasses*).
+
+---
+
+## 2. How It Works
+
+### Functional Programming Mental Model
+In Haskell, programs are **expressions evaluated to values**, not sequences of mutable state updates:
+- **Immutability:** Variables bind to values once (`x = 5` is a mathematical definition, not assignment).
+- **Referential Transparency:** Calling `f 3` always yields the same result and has no hidden side effects.
+- **Static & Strong Typing:** Every expression has a type checked at compile time; Haskell uses Hindley–Milner type inference, so GHC can infer types even when you omit signatures (though writing explicit signatures is best practice).
+
+### Haskell Scripts & Layout Rules
+A `.hs` file is a script containing definitions.
+- Indentation matters (**off-side rule**): definitions in the same block (`where`, `let`, `do`, top-level) must align vertically.
+- Never mix tabs and spaces—configure your editor to insert spaces.
+- Comments: `-- single line` and `{- multi-line -}`.
+
+```haskell
+-- Day01.hs
+module Day01 where
+
+double :: Int -> Int
+double x = x + x
+
+quadruple :: Int -> Int
+quadruple x = double (double x)
+
+-- Curried multi-argument function
+addThree :: Int -> Int -> Int -> Int
+addThree x y z = x + y + z
+```
+
+### Basic Types
+- `Bool`: `True`, `False` (`&&`, `||`, `not`)
+- `Char`: `'a'`, `'Z'`
+- `String`: type synonym for `[Char]`
+- `Int` (fixed-width machine integer, fast) vs `Integer` (arbitrary-precision, never overflows)
+- `Float` / `Double`: floating-point numbers (`/` requires `Fractional`, while integer division uses `div` and `mod`)
+- **Lists `[a]`:** Homogeneous, variable-length (`[1, 2, 3]`, `1 : 2 : 3 : []`)
+- **Tuples `(a, b)`:** Heterogeneous, fixed-length (`('A', 42, True)`)
+
+### Common Pitfalls
+- **Division error:** `5 / 2` works as `Double`/`Fractional`, whereas `length xs / 2` fails because `length` returns `Int`. Use `div (length xs) 2` or `fromIntegral (length xs) / 2`.
+- **Negative numbers:** Pass negative literals in parentheses: `double (-3)`, not `double -3` (parsed as `double - 3`).
+
+---
+
+## 3. Practice Questions
+
+1. **GHCi Fluency:** Start `ghci`, enable warnings with `:set -Wall`, and inspect the types of `head`, `tail`, `take`, `(++)`, `div`, `(/)`, and `not` using `:t`.
+2. **Script Basics:** Create `Day01.hs` and implement without type errors:
+   - `average :: [Int] -> Double` (hint: use `fromIntegral`).
+   - `lastElem :: [a] -> a` using `head` and `reverse` (or `length` and `(!!)`).
+   - `initList :: [a] -> [a]` (all elements except the last) using `take` and `length`.
+3. **Tuple & List Practice:** Write `swapPair :: (a, b) -> (b, a)` and `middleThree :: [a] -> [a]` that drops the first and last element of a list of length $\ge 2$ (decide what it returns for shorter lists).
+4. **Debug the Error:** Load the broken snippet below into GHCi and fix all type/syntax issues:
+   ```haskell
+   badDiv xs = sum xs / length xs
+   negCheck = double -5
+   ```
+
+<details>
+<summary>GHCi Verification Checks</summary>
+
+```ghci
+> average [1, 2, 3, 4]
+2.5
+> lastElem [10, 20, 30]
+30
+> initList [10, 20, 30]
+[10,20]
+> swapPair ('x', 99)
+(99,'x')
+```
+
+</details>
