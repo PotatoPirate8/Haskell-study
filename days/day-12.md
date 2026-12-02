@@ -192,4 +192,49 @@ True
                      in dijkstra (curr : visited) (nexts ++ rest)
    ```
 
+**Alternative Solutions (Explicit Recursive Helpers, without `lookup`/`reverse`/`foldl`/`any`/`elem`):**
+```haskell
+elemRec :: Eq a => a -> [a] -> Bool
+elemRec _ []     = False
+elemRec x (y:ys) = x == y || elemRec x ys
+
+revRec :: [a] -> [a]
+revRec = go []
+  where
+    go acc []     = acc
+    go acc (x:xs) = go (x:acc) xs
+
+lookupAdj :: Eq a => a -> Graph a -> [a]
+lookupAdj _ [] = []
+lookupAdj v ((u, ns):rest)
+  | v == u    = ns
+  | otherwise = lookupAdj v rest
+
+bfsRec :: Eq a => Graph a -> a -> [a]
+bfsRec g start = revRec (go [] [start])
+  where
+    go visited [] = visited
+    go visited (v:vs)
+      | elemRec v visited = go visited vs
+      | otherwise         = go (v : visited) (vs ++ lookupAdj v g)
+
+hasCycleRec :: Eq a => Graph a -> Bool
+hasCycleRec = checkRoots
+  where
+    checkRoots []            = False
+    checkRoots ((v, _):rest) = fst (visit [] [] v) || checkRoots rest
+
+    visit visiting visited v
+      | elemRec v visiting = (True, visited)
+      | elemRec v visited  = (False, visited)
+      | otherwise          =
+          let (found, vis') = visitList (v : visiting) visited (lookupAdj v g)
+          in (found, v : vis')
+
+    visitList _ vis [] = (False, vis)
+    visitList visiting vis (u:us) =
+      let (found, vis') = visit visiting vis u
+      in if found then (True, vis') else visitList visiting vis' us
+```
+
 </details>

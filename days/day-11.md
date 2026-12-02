@@ -156,4 +156,52 @@ Just (Node 1 (Node 2 Empty (Node 30 Empty Empty)) Empty)
        walk _        _ = Nothing
    ```
 
+**Alternative Solutions (Direct Recursion, without `span`/`zip3`/`foldr`/`foldExpr`/`foldTree`/`>>=`/`<$>`):**
+```haskell
+runsRec :: Eq a => [a] -> [[a]]
+runsRec []     = []
+runsRec (x:xs) = go x [x] xs
+  where
+    go _   grp [] = [grp]
+    go cur grp (y:ys)
+      | y == cur  = go cur (y : grp) ys
+      | otherwise = grp : go y [y] ys
+
+localMaximaRec :: Ord a => [a] -> [a]
+localMaximaRec (a:b:c:rest)
+  | b > a && b > c = b : localMaximaRec (b:c:rest)
+  | otherwise      = localMaximaRec (b:c:rest)
+localMaximaRec _   = []
+
+partitionRec :: (a -> Bool) -> [a] -> ([a], [a])
+partitionRec _ [] = ([], [])
+partitionRec p (x:xs)
+  | p x       = (x : ts, fs)
+  | otherwise = (ts, x : fs)
+  where (ts, fs) = partitionRec p xs
+
+countVarsRec :: Expr a -> Int
+countVarsRec (Lit _)   = 0
+countVarsRec (Var _)   = 1
+countVarsRec (Add l r) = countVarsRec l + countVarsRec r
+countVarsRec (Neg e)   = countVarsRec e
+
+treeToListRec :: Tree a -> [a]
+treeToListRec Empty        = []
+treeToListRec (Node x l r) = treeToListRec l ++ [x] ++ treeToListRec r
+
+updateAtPathRec :: [Char] -> (a -> a) -> Tree a -> Maybe (Tree a)
+updateAtPathRec path f tree = walk path (tree, [])
+  where
+    walk [] (Node x l r, bs) = Just (fst (topMost (Node (f x) l r, bs)))
+    walk [] (Empty, _)       = Nothing
+    walk ('L':ds) z = case goLeft z of
+      Nothing -> Nothing
+      Just z' -> walk ds z'
+    walk ('R':ds) z = case goRight z of
+      Nothing -> Nothing
+      Just z' -> walk ds z'
+    walk _ _ = Nothing
+```
+
 </details>

@@ -160,4 +160,13 @@ Functions are first-class values: they can be stored in tuples/lists, passed as 
    -- applyTwice reverse [1,2,3] == [1,2,3]
    ```
 
+**Alternative Solution (`halve` without `splitAt` or `length` — two-pointer recursion):**
+```haskell
+halveRec :: [a] -> ([a], [a])
+halveRec list = go list list
+  where
+    go (x:xs) (_:_:zs) = let (ls, rs) = go xs zs in (x : ls, rs)
+    go xs     _        = ([], xs)
+```
+
 </details>

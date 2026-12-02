@@ -122,4 +122,11 @@ Run each drill with a stopwatch—aim to compile cleanly with `:set -Wall`:
    f4 x = let y = x + 1 in y * 2
    ```
 
+**Alternative Solution (Drill 2 `inorder` via Direct Structural Recursion, without `foldTree`):**
+```haskell
+inorderRec :: Tree a -> [a]
+inorderRec Empty        = []
+inorderRec (Node x l r) = inorderRec l ++ [x] ++ inorderRec r
+```
+
 </details>

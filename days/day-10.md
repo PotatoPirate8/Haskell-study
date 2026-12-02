@@ -182,4 +182,21 @@ Just (Node 1 (Node 2 (Node 400 Empty Empty) Empty) (Node 3 Empty Empty))
    goUpRose (_, [])                     = Nothing
    ```
 
+**Alternative Solutions (`followPath` and `topMost` with explicit `case` instead of `>>=` / `maybe`):**
+```haskell
+followPathRec :: [Dir] -> Zipper a -> Maybe (Zipper a)
+followPathRec []     z = Just z
+followPathRec (L:ds) z = case goLeft z of
+  Nothing -> Nothing
+  Just z' -> followPathRec ds z'
+followPathRec (R:ds) z = case goRight z of
+  Nothing -> Nothing
+  Just z' -> followPathRec ds z'
+
+topMostRec :: Zipper a -> Zipper a
+topMostRec z = case goUp z of
+  Nothing -> z
+  Just z' -> topMostRec z'
+```
+
 </details>

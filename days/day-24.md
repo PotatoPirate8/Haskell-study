@@ -168,4 +168,17 @@ Right (VInt 5)
      push (a + b)
    ```
 
+**Alternative Solutions (Explicit Recursive Parser & Direct `StackM` State Pattern Matching, without `sepBy`/`do`):**
+```haskell
+pCmdsRec :: Parser [Cmd]
+pCmdsRec = (do x <- pCmd; xs <- rest; return (x : xs)) <|> return []
+  where
+    rest = (do _ <- symbol ";"; x <- pCmd; xs <- rest; return (x : xs)) <|> return []
+
+addTopRec :: StackM ()
+addTopRec = StackM (\s -> case s of
+  (a:b:rest) -> Right ((), (a + b) : rest)
+  _          -> Left "empty stack")
+```
+
 </details>

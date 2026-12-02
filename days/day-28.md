@@ -179,4 +179,61 @@ numberLines ls = fst (runState (traverse step ls) 1)
   where step line = S (\n -> ((n, line), n + 1))
 ```
 
+**Alternative Solutions (Direct Recursion, without `map`/`foldBExpr`/`iterate`/`takeWhile`/`State`/`traverse`):**
+```haskell
+{-# LANGUAGE BangPatterns #-}
+
+caesarRec :: Int -> String -> String
+caesarRec _ [] = []
+caesarRec shift (c:cs)
+  | isLower c = chr (ord 'a' + (ord c - ord 'a' + shift) `mod` 26) : caesarRec shift cs
+  | otherwise = c : caesarRec shift cs
+
+varsBRec :: BExpr -> [String]
+varsBRec (BVal _)  = []
+varsBRec (BVar x)  = [x]
+varsBRec (Not e)   = varsBRec e
+varsBRec (And l r) = varsBRec l ++ varsBRec r
+varsBRec (Or l r)  = varsBRec l ++ varsBRec r
+
+evalBRec :: [(String, Bool)] -> BExpr -> Maybe Bool
+evalBRec _   (BVal b)  = Just b
+evalBRec env (BVar x)  = lookup x env
+evalBRec env (Not e)   = case evalBRec env e of
+  Nothing -> Nothing
+  Just b  -> Just (not b)
+evalBRec env (And l r) = case evalBRec env l of
+  Nothing -> Nothing
+  Just a  -> case evalBRec env r of
+    Nothing -> Nothing
+    Just b  -> Just (a && b)
+evalBRec env (Or l r) = case evalBRec env l of
+  Nothing -> Nothing
+  Just a  -> case evalBRec env r of
+    Nothing -> Nothing
+    Just b  -> Just (a || b)
+
+collatzRec :: Integer -> [Integer]
+collatzRec n = n : collatzRec (if even n then n `div` 2 else 3 * n + 1)
+
+longestCollatzRec :: Integer
+longestCollatzRec = go 1 1 1
+  where
+    lenTo1 k
+      | k == 1    = 1 :: Int
+      | even k    = 1 + lenTo1 (k `div` 2)
+      | otherwise = 1 + lenTo1 (3 * k + 1)
+    go bestN bestL curr
+      | curr > 100 = bestN
+      | otherwise  =
+          let l = lenTo1 curr
+          in if l > bestL then go curr l (curr + 1) else go bestN bestL (curr + 1)
+
+numberLinesRec :: [String] -> [(Int, String)]
+numberLinesRec = go 1
+  where
+    go _  []     = []
+    go !i (l:ls) = (i, l) : go (i + 1) ls
+```
+
 </details>

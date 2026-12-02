@@ -185,4 +185,19 @@ True
    - Step 3: `match 3 g2` returns `out = []` (since `1` was already removed!) and `g3 = Empty`. Emits `3`, recurses `dfsInd [] Empty = []`.
    - Result: `[1, 2, 3]` (terminates without any `visited` list!).
 
+**Alternative Solutions (Direct Structural Recursion on `Gr`, without `ufold`/`gmap`):**
+```haskell
+nodesRec :: Gr a b -> [Node]
+nodesRec Empty               = []
+nodesRec ((_, v, _, _) :& g) = v : nodesRec g
+
+gmapRec :: (Context a b -> Context c d) -> Gr a b -> Gr c d
+gmapRec _ Empty    = Empty
+gmapRec f (c :& g) = f c :& gmapRec f g
+
+grevRec :: Gr a b -> Gr a b
+grevRec Empty                     = Empty
+grevRec ((inE, v, lbl, outE) :& g) = (outE, v, lbl, inE) :& grevRec g
+```
+
 </details>

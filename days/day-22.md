@@ -194,4 +194,39 @@ factor = (token (char '(') *> expr <* token (char ')'))
    kvPairsP = sepBy ((,) <$> ident <* symbol "=" <*> token int) (symbol ";")
    ```
 
+**Alternative Solutions (Direct Recursive Parsers, without `some`/`many`/`read`/`chainl1`/`sepBy`):**
+```haskell
+import Data.Char (ord)
+
+skipSpaces :: Parser ()
+skipSpaces = (char ' ' >> skipSpaces) <|> return ()
+
+natRec :: Parser Int
+natRec = do
+  d <- sat isDigit
+  go (ord d - ord '0')
+  where
+    go acc = (do d <- sat isDigit
+                 go (acc * 10 + (ord d - ord '0')))
+         <|> return acc
+
+sepByRec :: Parser a -> Parser sep -> Parser [a]
+sepByRec p sep = (do x <- p; xs <- rest; return (x : xs)) <|> return []
+  where
+    rest = (do _ <- sep; x <- p; xs <- rest; return (x : xs)) <|> return []
+
+exprRec, termRec, factorRec :: Parser Int
+exprRec = termRec >>= rest
+  where
+    rest a = (do _ <- symbol "+"; b <- termRec; rest (a + b))
+         <|> (do _ <- symbol "-"; b <- termRec; rest (a - b))
+         <|> return a
+termRec = factorRec >>= rest
+  where
+    rest a = (do _ <- symbol "*"; b <- factorRec; rest (a * b))
+         <|> (do _ <- symbol "/"; b <- factorRec; rest (a `div` b))
+         <|> return a
+factorRec = (symbol "(" *> exprRec <* symbol ")") <|> token int
+```
+
 </details>

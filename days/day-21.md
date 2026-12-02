@@ -171,4 +171,19 @@ Invalid ["bad name","bad age"]
    -- mySequenceA [Just 1, Nothing, Just 3] == Nothing
    ```
 
+**Alternative Solutions (Direct Recursion, without `foldr`/`repeat`/`zipWith`):**
+```haskell
+mySequenceARec :: Applicative f => [f a] -> f [a]
+mySequenceARec []       = pure []
+mySequenceARec (fx:fxs) = (:) <$> fx <*> mySequenceARec fxs
+
+repeatRec :: a -> [a]
+repeatRec x = x : repeatRec x
+
+zipWithRec :: (a -> b -> c) -> [a] -> [b] -> [c]
+zipWithRec f (a:as) (b:bs) = f a b : zipWithRec f as bs
+zipWithRec _ _      _      = []
+-- Use repeatRec and zipWithRec inside Applicative ZipList
+```
+
 </details>

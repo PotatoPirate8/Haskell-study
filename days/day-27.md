@@ -124,4 +124,14 @@ pNest = (NInt <$> token nat)
      = reverse ys ++ reverse (x:xs')
      ```
 
+**Alternative Solution (Track D `pNest` via Explicit Recursive Parser, without `sepBy`):**
+```haskell
+pNestRec :: Parser Nest
+pNestRec = (NInt <$> token nat)
+       <|> (NList <$> (symbol "[" *> pElems <* symbol "]"))
+  where
+    pElems = (do x <- pNestRec; xs <- pRest; return (x : xs)) <|> return []
+    pRest  = (do _ <- symbol ","; x <- pNestRec; xs <- pRest; return (x : xs)) <|> return []
+```
+
 </details>

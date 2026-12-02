@@ -196,4 +196,38 @@ parensDepth = maximum . (0 :) <$> many oneGroup
 ```
 For `eval`: implement `Lit`, `Var`, `Lam`, `App` using `VClos x body closEnv`, ensuring `App` evaluates `body` under `(x, va) : closEnv`.
 
+**Alternative Solutions (Direct Recursion, without `span`/`concatMap`/`replicate`/`foldr`/`iterate`):**
+```haskell
+{-# LANGUAGE BangPatterns #-}
+
+rleEncodeRec :: Eq a => [a] -> [(a, Int)]
+rleEncodeRec []     = []
+rleEncodeRec (x:xs) = countRun x 1 xs
+  where
+    countRun cur !n [] = [(cur, n)]
+    countRun cur !n (y:ys)
+      | y == cur  = countRun cur (n + 1) ys
+      | otherwise = (cur, n) : rleEncodeRec (y:ys)
+
+rleDecodeRec :: [(a, Int)] -> [a]
+rleDecodeRec [] = []
+rleDecodeRec ((x, n):ps)
+  | n <= 0    = rleDecodeRec ps
+  | otherwise = x : rleDecodeRec ((x, n - 1) : ps)
+
+initsRec :: [a] -> [[a]]
+initsRec []     = [[]]
+initsRec (x:xs) = [] : prependAll x (initsRec xs)
+  where
+    prependAll _ []       = []
+    prependAll y (ys:yss) = (y : ys) : prependAll y yss
+
+lookAndSayRec :: [String]
+lookAndSayRec = build "1"
+  where
+    build s = s : build (say (rleEncodeRec s))
+    say []          = []
+    say ((c, n):ps) = show n ++ [c] ++ say ps
+```
+
 </details>

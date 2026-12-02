@@ -159,4 +159,27 @@ Just [2,3,4]
    ```
    For `((->) r)`, `fmap` has type `(a -> b) -> (r -> a) -> (r -> b)`, which lifts a post-processing function `(a -> b)` onto the output of `(r -> a)` via `(.)`.
 
+**Alternative Solutions (Direct Recursion without `map` or `fmap . fmap`):**
+```haskell
+fmapRoseRec :: (a -> b) -> Rose a -> Rose b
+fmapRoseRec f (Rose x cs) = Rose (f x) (mapChildren cs)
+  where
+    mapChildren []     = []
+    mapChildren (r:rs) = fmapRoseRec f r : mapChildren rs
+
+incMaybeListRec :: Maybe [Int] -> Maybe [Int]
+incMaybeListRec Nothing   = Nothing
+incMaybeListRec (Just xs) = Just (incList xs)
+  where
+    incList []     = []
+    incList (y:ys) = (y + 1) : incList ys
+
+incListTreeRec :: [Tree Int] -> [Tree Int]
+incListTreeRec []     = []
+incListTreeRec (t:ts) = mapTree (+1) t : incListTreeRec ts
+  where
+    mapTree _ Empty        = Empty
+    mapTree g (Node x l r) = Node (g x) (mapTree g l) (mapTree g r)
+```
+
 </details>

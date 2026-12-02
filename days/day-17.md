@@ -131,4 +131,15 @@ Assessment 2 combines **coding (graphs + lazy streams)** with **formal reasoning
    - $FV((\lambda x.\, \lambda y.\, x\, z)\, (x\, y)) = FV(\lambda x.\, \lambda y.\, x\, z) \cup FV(x\, y) = \{z\} \cup \{x, y\} = \{x, y, z\}$.
    - $(\lambda x.\, \lambda y.\, y\, x)\, (y\, w) \equiv_\alpha (\lambda x.\, \lambda z.\, z\, x)\, (y\, w) \to_\beta \lambda z.\, z\, (y\, w)$.
 
+**Alternative Solution (`pascal` via Direct Recursion, without `iterate`/`zipWith`):**
+```haskell
+pascalRec :: [[Integer]]
+pascalRec = build [1]
+  where
+    build row = row : build (nextRow (0 : row))
+    nextRow [x]      = [x]
+    nextRow (x:y:xs) = (x + y) : nextRow (y:xs)
+    nextRow []       = []
+```
+
 </details>

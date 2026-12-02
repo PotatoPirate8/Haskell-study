@@ -165,4 +165,21 @@ Right 5
    -- Couldn't match expected type 'Celsius' with actual type 'Double'
    ```
 
+**Alternative Solution (`evalSafe` with explicit `case` pattern matching instead of `<$>`/`<*>`/`do`):**
+```haskell
+evalSafeRec :: Expr -> Either String Int
+evalSafeRec (Val n)   = Right n
+evalSafeRec (Add l r) = case evalSafeRec l of
+  Left err -> Left err
+  Right a  -> case evalSafeRec r of
+    Left err -> Left err
+    Right b  -> Right (a + b)
+evalSafeRec (Div l r) = case evalSafeRec l of
+  Left err -> Left err
+  Right a  -> case evalSafeRec r of
+    Left err -> Left err
+    Right 0  -> Left "division by zero"
+    Right b  -> Right (a `div` b)
+```
+
 </details>

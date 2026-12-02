@@ -195,4 +195,18 @@ Nothing
    myOdd n = myEven (n - 1)
    ```
 
+**Alternative Solution (`msort` splitting without `length` or `splitAt`):**
+```haskell
+splitAlt :: [a] -> ([a], [a])
+splitAlt []       = ([], [])
+splitAlt [x]      = ([x], [])
+splitAlt (x:y:xs) = let (ls, rs) = splitAlt xs in (x:ls, y:rs)
+
+msortAlt :: Ord a => [a] -> [a]
+msortAlt []  = []
+msortAlt [x] = [x]
+msortAlt xs  = merge (msortAlt ls) (msortAlt rs)
+  where (ls, rs) = splitAlt xs
+```
+
 </details>

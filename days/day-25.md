@@ -186,4 +186,16 @@ repl = do
       repl
 ```
 
+**Alternative Solution (`pExpr`/`pTerm` via Explicit Recursive Descent, without `chainl1`):**
+```haskell
+pExprRec, pTermRec :: Parser Expr
+pExprRec = pLet <|> (pTermRec >>= restAdd)
+  where
+    restAdd a = (do _ <- symbol "+"; b <- pTermRec; restAdd (Add a b)) <|> return a
+
+pTermRec = pFactor >>= restMul
+  where
+    restMul a = (do _ <- symbol "*"; b <- pFactor; restMul (Mul a b)) <|> return a
+```
+
 </details>

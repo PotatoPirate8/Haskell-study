@@ -144,4 +144,81 @@ Notice how `zip xs [0..]` safely pairs a finite list with an infinite index list
    square n = [(x, y) | (x, y) <- grid n n, x /= y]
    ```
 
+**Alternative Solutions (Direct Recursion, without list comprehensions/`zip`/`sum`/`and`/`head`/`tail`):**
+```haskell
+{-# LANGUAGE BangPatterns #-}
+
+pythsRec :: Int -> [(Int, Int, Int)]
+pythsRec n = goX 1
+  where
+    goX x
+      | x > n     = []
+      | otherwise = goY x 1 ++ goX (x + 1)
+    goY x y
+      | y > n     = []
+      | otherwise = goZ x y 1 ++ goY x (y + 1)
+    goZ x y z
+      | z > n            = []
+      | x*x + y*y == z*z = (x, y, z) : goZ x y (z + 1)
+      | otherwise        = goZ x y (z + 1)
+
+perfectsRec :: Int -> [Int]
+perfectsRec n = go 1
+  where
+    sumFactors k = factorLoop 1
+      where
+        factorLoop d
+          | d >= k         = 0
+          | k `mod` d == 0 = d + factorLoop (d + 1)
+          | otherwise      = factorLoop (d + 1)
+    go x
+      | x > n             = []
+      | sumFactors x == x = x : go (x + 1)
+      | otherwise         = go (x + 1)
+
+scalarproductRec :: [Int] -> [Int] -> Int
+scalarproductRec xs ys = go 0 xs ys
+  where
+    go !acc (a:as) (b:bs) = go (acc + a * b) as bs
+    go !acc _      _      = acc
+
+isStrictlyIncreasingRec :: Ord a => [a] -> Bool
+isStrictlyIncreasingRec (x:y:xs) = x < y && isStrictlyIncreasingRec (y:xs)
+isStrictlyIncreasingRec _        = True
+
+countDiffsRec :: Eq a => [a] -> [a] -> Int
+countDiffsRec xs ys = go 0 xs ys
+  where
+    go !acc (a:as) (b:bs) = go (if a /= b then acc + 1 else acc) as bs
+    go !acc _      _      = acc
+
+transposeRec :: [[a]] -> [[a]]
+transposeRec []     = []
+transposeRec ([]:_) = []
+transposeRec m      = firstCol m : transposeRec (restCols m)
+  where
+    firstCol []         = []
+    firstCol ((x:_):rs) = x : firstCol rs
+    firstCol ([]:_)     = []
+    restCols []         = []
+    restCols ((_:xs):rs)= xs : restCols rs
+    restCols ([]:_)     = []
+
+gridRec :: Int -> Int -> [(Int, Int)]
+gridRec m n = goX 0
+  where
+    goX x | x > m     = []
+          | otherwise = goY x 0 ++ goX (x + 1)
+    goY x y | y > n     = []
+            | otherwise = (x, y) : goY x (y + 1)
+
+squareRec :: Int -> [(Int, Int)]
+squareRec n = filterDiag (gridRec n n)
+  where
+    filterDiag [] = []
+    filterDiag ((x, y):ps)
+      | x /= y    = (x, y) : filterDiag ps
+      | otherwise = filterDiag ps
+```
+
 </details>

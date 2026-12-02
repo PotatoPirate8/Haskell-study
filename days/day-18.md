@@ -173,4 +173,30 @@ Var "z"
    -- toInt (App (App cAdd cTwo) cThree) == Lit 5
    ```
 
+**Alternative Solutions (`freeVars` and `freshName` via Direct Recursion, without `filter`/comprehensions):**
+```haskell
+freeVarsRec :: Term -> [Name]
+freeVarsRec (Var x)     = [x]
+freeVarsRec (App t1 t2) = freeVarsRec t1 ++ freeVarsRec t2
+freeVarsRec (Lam x t)   = removeName x (freeVarsRec t)
+  where
+    removeName _ [] = []
+    removeName n (y:ys)
+      | n == y    = removeName n ys
+      | otherwise = y : removeName n ys
+freeVarsRec _ = []
+
+freshNameRec :: [Name] -> Name -> Name
+freshNameRec used base
+  | not (inList base used) = base
+  | otherwise              = tryIdx 1
+  where
+    inList _ []     = False
+    inList x (y:ys) = x == y || inList x ys
+    tryIdx :: Int -> Name
+    tryIdx i =
+      let cand = base ++ show i
+      in if inList cand used then tryIdx (i + 1) else cand
+```
+
 </details>

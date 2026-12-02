@@ -178,4 +178,29 @@ play secret = do
    ("Game over! Word was: haskell",Nothing)
    ```
 
+**Alternative Solutions (Direct `IO` Recursion, without `sequence_`/`map`/`replicateM`/`sum`):**
+```haskell
+{-# LANGUAGE BangPatterns #-}
+
+myPutStrRec :: String -> IO ()
+myPutStrRec []     = return ()
+myPutStrRec (c:cs) = do
+  putChar c
+  myPutStrRec cs
+
+adderRec :: IO ()
+adderRec = do
+  putStr "How many numbers? "
+  n <- readLn :: IO Int
+  total <- readSum n 0
+  putStrLn ("Total is " ++ show total)
+  where
+    readSum :: Int -> Int -> IO Int
+    readSum k !acc
+      | k <= 0    = return acc
+      | otherwise = do
+          x <- readLn :: IO Int
+          readSum (k - 1) (acc + x)
+```
+
 </details>

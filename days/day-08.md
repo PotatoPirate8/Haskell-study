@@ -205,4 +205,53 @@ Node 1 (Node 3 Empty Empty) (Node 2 Empty Empty)
    flattenRose = foldRose (\x cs -> x : concat cs)
    ```
 
+**Alternative Solutions (Direct Structural Recursion, without `foldTree`/`foldExpr`/`foldRose`/`map`/`sum`/`concat`):**
+```haskell
+countNodesRec :: Tree a -> Int
+countNodesRec Empty        = 0
+countNodesRec (Node _ l r) = 1 + countNodesRec l + countNodesRec r
+
+mirrorTreeRec :: Tree a -> Tree a
+mirrorTreeRec Empty        = Empty
+mirrorTreeRec (Node x l r) = Node x (mirrorTreeRec r) (mirrorTreeRec l)
+
+allTreeRec :: (a -> Bool) -> Tree a -> Bool
+allTreeRec _ Empty        = True
+allTreeRec p (Node x l r) = p x && allTreeRec p l && allTreeRec p r
+
+mapTreeRec :: (a -> b) -> Tree a -> Tree b
+mapTreeRec _ Empty        = Empty
+mapTreeRec f (Node x l r) = Node (f x) (mapTreeRec f l) (mapTreeRec f r)
+
+varsInRec :: Expr a -> [a]
+varsInRec (Val _)   = []
+varsInRec (Var x)   = [x]
+varsInRec (Add l r) = varsInRec l ++ varsInRec r
+varsInRec (Mul l r) = varsInRec l ++ varsInRec r
+
+prettyExprRec :: Show a => Expr a -> String
+prettyExprRec (Val n)   = show n
+prettyExprRec (Var x)   = show x
+prettyExprRec (Add l r) = "(" ++ prettyExprRec l ++ " + " ++ prettyExprRec r ++ ")"
+prettyExprRec (Mul l r) = "(" ++ prettyExprRec l ++ " * " ++ prettyExprRec r ++ ")"
+
+evalExprRec :: (a -> Int) -> Expr a -> Int
+evalExprRec _   (Val n)   = n
+evalExprRec env (Var x)   = env x
+evalExprRec env (Add l r) = evalExprRec env l + evalExprRec env r
+evalExprRec env (Mul l r) = evalExprRec env l * evalExprRec env r
+
+sumRoseRec :: Rose Int -> Int
+sumRoseRec (Rose x cs) = x + sumSub cs
+  where
+    sumSub []     = 0
+    sumSub (r:rs) = sumRoseRec r + sumSub rs
+
+flattenRoseRec :: Rose a -> [a]
+flattenRoseRec (Rose x cs) = x : flatSub cs
+  where
+    flatSub []     = []
+    flatSub (r:rs) = flattenRoseRec r ++ flatSub rs
+```
+
 </details>

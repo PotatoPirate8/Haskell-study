@@ -181,4 +181,30 @@ False
    depthRose (Rose _ cs) = 1 + maximum (map depthRose cs)
    ```
 
+**Alternative Solutions (Direct Recursion, without `splitAt`/`length`/`sum`/`maximum`/`map`):**
+```haskell
+splitAlt :: [a] -> ([a], [a])
+splitAlt []       = ([], [])
+splitAlt [x]      = ([x], [])
+splitAlt (x:y:xs) = let (ls, rs) = splitAlt xs in (x:ls, y:rs)
+
+balanceRec :: [a] -> LTree a
+balanceRec []  = error "balanceRec: empty list"
+balanceRec [x] = LLeaf x
+balanceRec xs  = LNode (balanceRec ls) (balanceRec rs)
+  where (ls, rs) = splitAlt xs
+
+countRoseRec :: Rose a -> Int
+countRoseRec (Rose _ cs) = 1 + sumChildren cs
+  where
+    sumChildren []     = 0
+    sumChildren (r:rs) = countRoseRec r + sumChildren rs
+
+depthRoseRec :: Rose a -> Int
+depthRoseRec (Rose _ cs) = 1 + maxDepth cs
+  where
+    maxDepth []     = 0
+    maxDepth (r:rs) = max (depthRoseRec r) (maxDepth rs)
+```
+
 </details>

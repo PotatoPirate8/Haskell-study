@@ -145,4 +145,14 @@ Compare how `square (1 + 2)` evaluates under each strategy:
    cutTree n (Node x l r) = Node x (cutTree (n - 1) l) (cutTree (n - 1) r)
    ```
 
+**Alternative Solution (`sqroot` via Direct Tail Recursion, without `iterate'`):**
+```haskell
+sqrootRec :: Double -> Double
+sqrootRec n = go 1.0
+  where
+    go a =
+      let b = (a + n / a) / 2
+      in if abs (a - b) < 1e-9 then b else go b
+```
+
 </details>

@@ -144,4 +144,31 @@ addThree x y z = x + y + z
    negCheck = double (-5)
    ```
 
+**Alternative Solutions (Direct Recursion, without `sum`/`length`/`take`/`drop`/`reverse`/`head`):**
+```haskell
+{-# LANGUAGE BangPatterns #-}
+
+averageRec :: [Int] -> Double
+averageRec [] = error "averageRec: empty list"
+averageRec xs = go 0 (0 :: Int) xs
+  where
+    go !s !n []     = fromIntegral s / fromIntegral n
+    go !s !n (y:ys) = go (s + y) (n + 1) ys
+
+lastElemRec :: [a] -> a
+lastElemRec []     = error "lastElemRec: empty list"
+lastElemRec [x]    = x
+lastElemRec (_:xs) = lastElemRec xs
+
+initListRec :: [a] -> [a]
+initListRec []     = []
+initListRec [_]    = []
+initListRec (x:xs) = x : initListRec xs
+
+middleThreeRec :: [a] -> [a]
+middleThreeRec []     = []
+middleThreeRec [_]    = []
+middleThreeRec (_:xs) = initListRec xs
+```
+
 </details>

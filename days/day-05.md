@@ -155,4 +155,55 @@ foldl f v (x:xs) = foldl f (f v x) xs
    luhn xs = sum (altMap id luhnDouble (reverse xs)) `mod` 10 == 0
    ```
 
+**Alternative Solutions (Direct Recursion, without `map`/`filter`/`foldr`/`foldl`/`unfold`/`altMap`/`reverse`/`sum`):**
+```haskell
+{-# LANGUAGE BangPatterns #-}
+
+compToRec :: (a -> b) -> (a -> Bool) -> [a] -> [b]
+compToRec _ _ [] = []
+compToRec f p (x:xs)
+  | p x       = f x : compToRec f p xs
+  | otherwise = compToRec f p xs
+
+mapRec :: (a -> b) -> [a] -> [b]
+mapRec _ []     = []
+mapRec f (x:xs) = f x : mapRec f xs
+
+filterRec :: (a -> Bool) -> [a] -> [a]
+filterRec _ [] = []
+filterRec p (x:xs)
+  | p x       = x : filterRec p xs
+  | otherwise = filterRec p xs
+
+appendRec :: [a] -> [a] -> [a]
+appendRec []     ys = ys
+appendRec (x:xs) ys = x : appendRec xs ys
+
+reverseRec :: [a] -> [a]
+reverseRec = go []
+  where
+    go acc []     = acc
+    go acc (x:xs) = go (x:acc) xs
+
+dec2intRec :: [Int] -> Int
+dec2intRec = go 0
+  where
+    go !acc []     = acc
+    go !acc (d:ds) = go (acc * 10 + d) ds
+
+int2binRec :: Int -> [Int]
+int2binRec 0 = []
+int2binRec n = (n `mod` 2) : int2binRec (n `div` 2)
+
+-- Single-pass Luhn without reverse/altMap/sum (returns sum and parity from the right):
+luhnRec :: [Int] -> Bool
+luhnRec xs = fst (go xs) `mod` 10 == 0
+  where
+    go []     = (0, False)
+    go (d:ds) =
+      let (s, dbl) = go ds
+          v = if dbl then (let x = 2 * d in if x > 9 then x - 9 else x) else d
+      in (s + v, not dbl)
+```
+
 </details>

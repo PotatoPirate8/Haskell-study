@@ -193,4 +193,26 @@ mx >>= \x -> let z = x + 1 in return z
      Add l r >>= f = Add (l >>= f) (r >>= f)
    ```
 
+**Alternative Solutions (Explicit State-Passing & Recursive Loops, without `State`/`<$>`/`<*>`/`do`/`guard`):**
+```haskell
+relabelRec :: Int -> Tree a -> (Tree Int, Int)
+relabelRec n (Leaf _)   = (Leaf n, n + 1)
+relabelRec n (Node l r) =
+  let (l', n1) = relabelRec n l
+      (r', n2) = relabelRec n1 r
+  in (Node l' r', n2)
+
+rightTrianglesRec :: [(Int, Int, Int)]
+rightTrianglesRec = goC 1
+  where
+    goC c | c > 20    = []
+          | otherwise = goB c 1 ++ goC (c + 1)
+    goB c b | b > c     = []
+            | otherwise = goA c b 1 ++ goB c (b + 1)
+    goA c b a
+      | a > b            = []
+      | a*a + b*b == c*c = (a, b, c) : goA c b (a + 1)
+      | otherwise        = goA c b (a + 1)
+```
+
 </details>
