@@ -85,6 +85,19 @@ g <$> fa <*> fb <*> fc
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day21.hs](../practise/Day21.hs) | **Run Tests:** `./tests/run_day.sh 21`
+
+0. **Predict Before Running:**
+   - What does `[(+1), (*10)] <*> [1, 2]` vs `ZipList [(+1), (*10)] <*> ZipList [1, 2]` evaluate to?
+   - What happens to `pure id <*> ZipList [1, 2, 3]` if `pure x = ZipList [x]` instead of `ZipList (repeat x)`?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `[2, 3, 10, 20]` (Cartesian product) vs `ZipList [2, 20]` (pairwise).
+   - It truncates to `ZipList [1]`, breaking the Applicative Identity law!
+
+   </details>
+
 1. **Implement `Applicative` Instances:** Write `Functor` and `Applicative` instances from scratch for:
    - `data Box a = Box a`
    - `data Result e a = Err e | Ok a`
@@ -94,6 +107,22 @@ g <$> fa <*> fb <*> fc
 3. **Combinator Practice:**
    - Implement `mySequenceA :: Applicative f => [f a] -> f [a]` using `foldr` and `liftA2 (:)` (or `(:)` with `<$>` and `<*>`).
    - Use `mySequenceA` to evaluate `[Just 1, Just 2, Just 3]` and `[Just 1, Nothing, Just 3]`.
+4. **Debug the Broken Code:** Fix the `Val` `Applicative` bug (why does it drop the second error?):
+   ```haskell
+   instance Applicative (Val err) where
+     pure = Valid
+     Invalid e1 <*> _          = Invalid e1
+     _          <*> Invalid e2 = Invalid e2
+     Valid f    <*> Valid x    = Valid (f x)
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - Placing `Invalid e1 <*> _ = Invalid e1` **first** short-circuits before checking if the second argument is also `Invalid e2`! Put `Invalid e1 <*> Invalid e2 = Invalid (e1 ++ e2)` as the **first** equation.
+
+   </details>
+
+- **Edge Cases to Test:** `Invalid` on *both* sides (`e1 ++ e2`), `mySequenceA [] == pure []`, and `pure id <*> t == t` on uneven `Tree`s.
 
 <details>
 <summary>GHCi Verification Checks</summary>

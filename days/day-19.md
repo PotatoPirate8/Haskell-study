@@ -97,6 +97,19 @@ Why use continuations in interpreters?
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day19.hs](../practise/Day19.hs) | **Run Tests:** `./tests/run_day.sh 19`
+
+0. **Predict Before Running:**
+   - What does `eval [] (Let "x" (Lit 1) (Let "f" (Lam "y" (Add (Var "x") (Var "y"))) (Let "x" (Lit 100) (App (Var "f") (Lit 5)))))` return under lexical vs dynamic scoping?
+   - What does `productUntilZeroCPS [2,3,0,99]` avoid doing when it hits `0`?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - Lexical scoping returns `Right (VInt 6)`; buggy dynamic scoping would return `Right (VInt 105)`.
+   - It drops `k` and returns `0` immediately without executing `2 * (3 * ...)`.
+
+   </details>
+
 1. **Extend the Closure Interpreter:**
    - Add `IfZero Expr Expr Expr` and `Sub Expr Expr` (or `Mul`).
    - Add **recursive functions** (`Fix` or `LetRec Name Name Expr Expr`)—think carefully: how does a closure refer to itself in `closEnv` using Haskell laziness ("tying the knot")?
@@ -107,6 +120,28 @@ Why use continuations in interpreters?
    - Write `mapCPS :: (a -> (b -> r) -> r) -> [a] -> ([b] -> r) -> r`.
    - Write `evalCPS :: Env -> Expr -> (Value -> r) -> (String -> r) -> r` (success continuation + failure continuation!).
    - Write `productUntilZeroCPS :: [Int] -> Int` that immediately jumps out with `0` if any element is `0` without doing multiplications on the way back up.
+4. **Debug the Broken Code:** Spot both bugs (one scoping bug, one CPS bug):
+   ```haskell
+   -- In eval:
+   evalBad env (App f arg) = do
+     VClos x body _ <- eval env f
+     va             <- eval env arg
+     eval ((x, va) : env) body
+
+   -- In productUntilZeroCPS:
+   prodBad []     k = k 1
+   prodBad (0:_)  k = k 0
+   prodBad (x:xs) k = prodBad xs (\p -> k (x * p))
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - `evalBad` ignores `closEnv` and evaluates `body` in caller `env` (dynamic scoping + pattern-match crash if `f` isn't a closure!). Use `closEnv` and match `VClos` in a `case`.
+   - `prodBad (0:_) k = k 0` still invokes `k`, performing every pending multiplication `2 * (3 * 0)` on the way out! Drop `k` and return `0` directly.
+
+   </details>
+
+- **Edge Cases to Test:** Unbound variable returning `Left`, applying an `Int` returning `Left`, recursive `LetRec` factorial of `0` and `5`, and `productUntilZeroCPS` with/without `0`.
 
 <details>
 <summary>GHCi Verification Checks</summary>

@@ -32,6 +32,10 @@ Focus today on **clean first-compile habits** and **time discipline**:
 
 ## 3. Practice Questions (2-Hour Full Mock Exam #2)
 
+> **Starter File:** [Day28.hs](../practise/Day28.hs) | **Run Tests:** `./tests/run_day.sh 28` | **Log Score:** [ERROR_LOG.md](../ERROR_LOG.md)
+>
+> **Suggested Scoring Rubric (100 Marks):** Q1 (12) + Q2 (16) + Q3 (22) + Q4 (18) + Q5 (32).
+
 ### Q1 — Functions, Comprehensions & Recursion (15 mins)
 1. Write `caesar :: Int -> String -> String` shifting lowercase letters `'a'..'z'` cleanly (wrap around with `mod 26`).
 2. Write `mergeUnique :: Ord a => [a] -> [a] -> [a]` merging two sorted lists while removing duplicates.
@@ -53,6 +57,8 @@ Given `data BExpr = BVal Bool | BVar String | Not BExpr | And BExpr BExpr | Or B
 ### Q5 — Monads, `State`, and Parsing (40 mins)
 1. Implement `Parser` and parse simple `key=val` pairs separated by commas (`"x=10, y=20"`) into `[(String, Int)]`.
 2. Implement `State s a` (`Functor`, `Applicative`, `Monad`) and write `numberLines :: [String] -> [(Int, String)]` using `State Int` (or `zip` vs `State`—implement with `State` specifically to practice threading state).
+
+- **Edge Cases to Test:** Negative shifts & non-lowercase characters in `caesar`, duplicate values across lists in `mergeUnique`, disconnected nodes in `connectedComponents`, and `numberLines [] == []`.
 
 <details>
 <summary>GHCi Verification Checks</summary>

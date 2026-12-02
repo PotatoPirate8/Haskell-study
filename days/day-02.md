@@ -83,6 +83,21 @@ Functions are first-class values: they can be stored in tuples/lists, passed as 
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day02.hs](../practise/Day02.hs) | **Run Tests:** `./tests/run_day.sh 02`
+
+0. **Predict Before Running:** Predict the value of:
+   - `(10 /) 2` vs `(/ 2) 10`
+   - `applyTwice (+ 1) 5`
+   - What happens when GHC compiles `same x x = True`?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `(10 /) 2 == 5.0` and `(/ 2) 10 == 5.0` — wait: check `(10 /) 5 == 2.0` vs `(/ 5) 10 == 2.0` (the section fixes the *side* of the operand!).
+   - `applyTwice (+ 1) 5 == 7`.
+   - Compile error (`Conflicting definitions for 'x'`) because pattern variables cannot repeat.
+
+   </details>
+
 1. **Sections & Types:** Predict the types of `(1:)`, `(:[])`, `(++ "!")`, and `map (+2)`, then verify each with `:t` in GHCi.
 2. **Pattern Matching & Guards:**
    - Write `safetail :: [a] -> [a]` in **three** ways: (a) conditional expression (`if null xs`), (b) guarded equations, (c) pattern matching.
@@ -90,6 +105,23 @@ Functions are first-class values: they can be stored in tuples/lists, passed as 
    - Write `third :: [a] -> a` using: (a) `head` and `tail`, (b) list indexing `(!!)`, (c) pattern matching `(x:y:z:_)`.
 3. **Currying & Lambdas:** Rewrite `mult :: Int -> Int -> Int -> Int` (`mult x y z = x * y * z`) using nested lambda expressions `\x -> ...`.
 4. **Functions as Values:** Write `applyTwice :: (a -> a) -> a -> a` and `compose :: (b -> c) -> (a -> b) -> a -> c` without using `(.)`. Test `applyTwice (+3) 10` and `applyTwice reverse [1,2,3]`.
+5. **Debug the Broken Code:** Fix the type/pattern issues below:
+   ```haskell
+   sameHead (x:_) (x:_) = True
+   sameHead _     _     = False
+
+   -- Expects: flipDiv 2 10 == 5.0
+   flipDiv = (/ 2)
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - `sameHead` repeats `x`; write `sameHead :: Eq a => [a] -> [a] -> Bool` with `sameHead (x:_) (y:_) = x == y`.
+   - `(/ 2)` divides *its argument* by 2 (`10 / 2`), whereas `flipDiv 2 10` needs two arguments: `flipDiv x y = y / x` (or `flip (/)`).
+
+   </details>
+
+- **Edge Cases to Test:** Empty list `[]` on all three `safetail` variants and `halve`; singleton `[1]` on `safetail`; polymorphic `applyTwice reverse [1,2,3]`.
 
 <details>
 <summary>GHCi Verification Checks</summary>

@@ -36,6 +36,12 @@ Skim this single-page summary and your personal notes. **Do not start new hard p
 
 ## 3. Final Readiness Checklist
 
+### 10-Minute Warm-Up Sanity Drill (Optional)
+Before closing your laptop tonight, verify your environment in under 10 minutes:
+1. Run one quick check via `./tests/run_day.sh 01` (or open GHCi with `:set -Wall`) to confirm `ghc` and `runghc` work smoothly.
+2. Glance over your logged mistakes in [ERROR_LOG.md](../ERROR_LOG.md) and review the three checkpoints ([Day 11](day-11.md), [Day 17](day-17.md), [Day 24](day-24.md)) plus both mocks ([Day 26](day-26.md), [Day 28](day-28.md)).
+
+### Exam-Day Checklist
 - [ ] **Environment check:** Verify GHC/GHCi launches cleanly, editor uses spaces (no tabs), and you remember `:set -Wall`, `:t`, `:i`, `:r`, `:sprint`.
 - [ ] **Exam strategy:**
   1. Read all questions first; bank easy marks (Weeks 1–5) quickly.

@@ -73,6 +73,19 @@ cycleGraph = n1
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day12.hs](../practise/Day12.hs) | **Run Tests:** `./tests/run_day.sh 12`
+
+0. **Predict Before Running:**
+   - Is `[('A',['B','C']), ('B',['D']), ('C',['D']), ('D',[])]` cyclic? Why or why not?
+   - What happens if you type `cycle4` directly into GHCi when `CNode` derives `Show`?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - No—it is a directed acyclic diamond (`D` is reached twice, not an ancestor on the active path).
+   - Infinite output until you hit `Ctrl+C`, because `CNode` references itself cyclically.
+
+   </details>
+
 1. **Adjacency Graph Operations:** Given `type Graph a = [(a, [a])]`:
    - Write `bfs :: Eq a => Graph a -> a -> [a]`.
    - Write `hasPath :: Eq a => Graph a -> a -> a -> Bool`.
@@ -82,6 +95,23 @@ cycleGraph = n1
    - Construct a doubly-linked circular ring or a 4-node directed cyclic graph using `data CNode a = CNode Int a [CNode a]` (with unique `Int` IDs).
    - Write `collectIDs :: CNode a -> [(Int, a)]` using a `[Int]` visited list so it terminates cleanly on cycles!
 3. **Weighted Graph:** Extend `Graph` to `[(a, [(a, Int)])]` and write `shortestPath` (Dijkstra or Bellman-style relaxation on small graphs).
+4. **Debug the Broken Code:** Why does `hasCycleBad` return `True` on a cycle-free diamond DAG?
+   ```haskell
+   hasCycleBad g = go [] (map fst g)
+     where
+       go _ [] = False
+       go vis (v:vs)
+         | v `elem` vis = True
+         | otherwise    = go (v : vis) (neighbors v g ++ vs)
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - `hasCycleBad` merges `visiting` (active DFS recursion stack) and `visited` (finished nodes) into one list, flagging shared diamond node `'D'` as a cycle. Track `visiting` and `visited` separately!
+
+   </details>
+
+- **Edge Cases to Test:** Diamond DAG (`hasCycle == False`), self-loop `('A', ['A'])` (`hasCycle == True`), unreachable target (`hasPath dag 'D' 'A' == False`), and disconnected nodes.
 
 <details>
 <summary>GHCi Verification Checks</summary>

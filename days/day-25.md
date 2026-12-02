@@ -40,6 +40,19 @@ Key design habits for multi-part exam files:
 
 ## 3. Practice Questions (End-to-End Mini Language)
 
+> **Starter File:** [Day25.hs](../practise/Day25.hs) | **Run Tests:** `./tests/run_day.sh 25`
+
+0. **Predict Before Running:**
+   - What happens if `ident = token (some (sat isLower))` does *not* reject `"let"` and `"in"`, and `pLet` is tried after `Var`?
+   - Why should `runEval` require `out == ""` in `parse pExpr s`?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `"let x = 1 in x"` gets misparsed as `Var "let"` leaving `" x = 1 in x"` unconsumed!
+   - Otherwise `"1 + 2 extra"` silently parses `1 + 2` and ignores `" extra"` instead of reporting `"Parse error"`.
+
+   </details>
+
 Build a tiny REPL calculator/expression evaluator in `MiniLang.hs`:
 
 1. **AST:**
@@ -55,6 +68,25 @@ Build a tiny REPL calculator/expression evaluator in `MiniLang.hs`:
 2. **Parser (`Parser Expr`):** Support integers, identifiers (`some (sat isLower)`), `+` and `*` with correct precedence, parentheses `( ... )`, and `let x = e1 in e2`.
 3. **Evaluator (`eval :: [(String, Int)] -> Expr -> Either String Int`):** Evaluate with lexical scoping and return clear error messages on unbound variables.
 4. **Pure + `IO` REPL (`repl :: IO ()`):** Prompt `"> "`, read a line, quit on `":q"`, otherwise parse (require full consumption `out == ""`) and print either `"Parse error"` or the evaluated result.
+5. **Debug the Broken Code:** Spot why `runEvalBad "1 + 2 extra"` succeeds and why `evalBad` fails on nested `let` shadowing:
+   ```haskell
+   runEvalBad s = case parse pExpr s of
+     ((ast, _):_) -> eval [] ast
+     []           -> Left "Parse error"
+
+   evalBad env (Let x e1 e2) = do
+     v1 <- evalBad env e1
+     evalBad (env ++ [(x, v1)]) e2
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - `runEvalBad` ignores the leftover string `_`; filter for `(ast, "")`!
+   - `env ++ [(x, v1)]` appends at the **end**, so `lookup` finds the *outer* `x` instead of the inner shadowed `x`! Prepend `(x, v1) : env`.
+
+   </details>
+
+- **Edge Cases to Test:** Variable shadowing `(let x = 10 in x) + x`, unbound variable error, and trailing invalid tokens (`"1 + 2 extra"`).
 
 <details>
 <summary>GHCi Verification Checks</summary>

@@ -72,6 +72,19 @@ Look at why `dfsInd` always terminates: every successful `match` removes `v` fro
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day13.hs](../practise/Day13.hs) | **Run Tests:** `./tests/run_day.sh 13`
+
+0. **Predict Before Running:**
+   - Why does `dfsInd` terminate on a 3-node cycle without a `visited` list?
+   - If `match 1 g` returns `(Just ctx, g')`, can node `1` appear anywhere inside `g'` (as a node or edge endpoint)?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - Every successful `match` removes the matched node from `g'`, making `g'` strictly smaller on each visit.
+   - No—`match` must strip `1` *and* all edges incident to `1` from `g'`.
+
+   </details>
+
 > **Note:** Compare your lecture's exact `Gr`/`Context`/`match` signatures (e.g., whether edges are directed/labeled or unweighted) and adapt the types below to match your Lab 11–12 definitions.
 
 1. **Implement Inductive Graph Primitives:**
@@ -83,6 +96,20 @@ Look at why `dfsInd` always terminates: every successful `match` removes `v` fro
    - Implement `gmap :: (Context a b -> Context c d) -> Gr a b -> Gr c d` using `ufold`.
    - Implement `grev :: Gr a b -> Gr a b` (reverse all edges) in one line using `gmap`!
 3. **Trace Exercise:** Hand-trace `dfsInd [1] g` on a 3-node cycle `1 -> 2 -> 3 -> 1`, showing `g'` after each `match`.
+4. **Debug the Broken Code:** What happens on a cycle `1 -> 2 -> 1` if `match` leaves `((), 1)` inside node `2`'s `Adj` list in `g'`?
+   ```haskell
+   matchBad t (c@(_, v, _, _) :& g)
+     | v == t    = (Just c, g)   -- BUG: didn't strip edges touching t from g!
+     | otherwise = let (m, g') = matchBad t g in (m, c :& g')
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - `g` still has edges pointing to `1` in outer/remaining contexts (`match` returns `Nothing` later, or `indeg`/`outdeg` sees stale edges, and `grev` keeps dangling edges). Strip `(/= t) . snd` from every remaining context and collect incident edges into `t`'s returned `Context`.
+
+   </details>
+
+- **Edge Cases to Test:** Missing node `match 99 cycleGr`, `Empty` graph (`isEmpty == True`), self-loop `1 -> 1`, and `outdeg v (grev g) == indeg v g`.
 
 <details>
 <summary>GHCi Verification Checks</summary>

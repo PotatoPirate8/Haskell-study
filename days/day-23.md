@@ -110,6 +110,19 @@ mx >>= \x -> let z = x + 1 in return z
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day23.hs](../practise/Day23.hs) | **Run Tests:** `./tests/run_day.sh 23`
+
+0. **Predict Before Running:**
+   - What does `Just 5 >>= \x -> Nothing >>= \y -> return (x + y)` evaluate to?
+   - In `State`, why does `S fg <*> S fx` pass `s1` (not `s`) to `fx`?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `Nothing` (fail-fast short-circuiting).
+   - Because `fg` may update the state from `s` to `s1`, and effects must sequence left-to-right!
+
+   </details>
+
 1. **Desugaring Practice:** Manually rewrite without `do`:
    ```haskell
    example xs ys = do
@@ -122,6 +135,25 @@ mx >>= \x -> let z = x + 1 in return z
    - Implement `fresh :: State Int Int` using `get` and `put`.
 3. **List Monad Backtracking:** Using `do`-notation on `[]` (with `Control.Monad.guard`), find all `(a, b, c)` triples in `[1..20]` forming right triangles, or solve a 4-element permutation / subset-sum problem.
 4. **Monad for Trees / Expressions:** Implement `Monad` for `data Expr a = Var a | Val Int | Add (Expr a) (Expr a)` where `(>>=)` performs **variable substitution** (`Expr a -> (a -> Expr b) -> Expr b`)!
+5. **Debug the Broken Code:** Spot the state-threading bug and missing FAM instances:
+   ```haskell
+   freshBad :: State Int Int
+   freshBad = do
+     put . (+1) =<< get
+     get   -- BUG: returns n+1 instead of old n, or forgets to thread s1!
+
+   -- In State (<*>):
+   S fg <*> S fx = S (\s -> let (g, _) = fg s; (x, s2) = fx s in (g x, s2))
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - In `State (<*>)`, `fx` must receive `s1` from `fg s` (not the original `s`), otherwise `fg`'s state update is silently lost!
+   - In `fresh`, bind `n <- get`, call `put (n + 1)`, and `return n` so labeling starts at `0` (not `1`).
+
+   </details>
+
+- **Edge Cases to Test:** Empty list in `example [] [1,2]`, single `Leaf` in `relabel`, and `Val n >>= f == Val n` (unchanged constant nodes in `Expr`).
 
 <details>
 <summary>GHCi Verification Checks</summary>

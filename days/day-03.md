@@ -72,6 +72,21 @@ Notice how `zip xs [0..]` safely pairs a finite list with an infinite index list
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day03.hs](../practise/Day03.hs) | **Run Tests:** `./tests/run_day.sh 03`
+
+0. **Predict Before Running:**
+   - What does `[(x, y) | x <- [1,2], y <- [x..2]]` evaluate to?
+   - What does `zip [1,2,3] ['a','b']` return?
+   - Why does `[x | x <- [1,2], x <- [2,3]]` return `[2,3,2,3]` instead of `[2]`?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `[(1,1),(1,2),(2,2)]`.
+   - `[(1,'a'),(2,'b')]` (`zip` stops at the shorter list).
+   - The second `x <- [2,3]` **shadows** the first `x` instead of comparing equality.
+
+   </details>
+
 1. **Classic List Comprehensions:**
    - Write `pyths :: Int -> [(Int, Int, Int)]` returning all Pythagorean triples `(x, y, z)` with components in `[1..n]` such that $x^2 + y^2 = z^2$.
    - Write `perfects :: Int -> [Int]` returning all perfect numbers up to `n` (where a number equals the sum of its proper factors).
@@ -83,6 +98,20 @@ Notice how `zip xs [0..]` safely pairs a finite list with an infinite index list
    - Rewrite `[(x, y) | x <- [1, 2], y <- [3, 4]]` using two nested comprehensions and `concat`.
    - Implement `transpose :: [[a]] -> [[a]]` for a rectangular matrix (hint: combine recursion or list comprehension with `head`/`tail` or indices).
 4. **Word/Grid Problem:** Given `grid :: Int -> Int -> [(Int, Int)]` generating all `(x, y)` coordinates from `0` to `m` and `0` to `n`, write `square :: Int -> [(Int, Int)]` excluding the diagonal `x == y`.
+5. **Debug the Broken Code:** Why does this crash on `[]`, and why does `positionsBad` skip `'a'` at index `0`?
+   ```haskell
+   incCheck xs = and [x < y | (x, y) <- zip (tail xs) xs]
+   positionsBad x xs = [i | (y, i) <- zip xs [1..], y == x]
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - `zip (tail xs) xs` evaluates its first argument `(tail xs)` first when matching `[]`, crashing on `[]`! Use `zip xs (drop 1 xs)` so `xs` is matched first safely.
+   - `zip xs [1..]` is 1-indexed; use `[0..]` for 0-based positions.
+
+   </details>
+
+- **Edge Cases to Test:** Empty lists on `scalarproduct [] []`, `isStrictlyIncreasing []`, and `transpose []`; duplicate values in `isStrictlyIncreasing [1,2,2,3]` (`False`!).
 
 <details>
 <summary>GHCi Verification Checks</summary>

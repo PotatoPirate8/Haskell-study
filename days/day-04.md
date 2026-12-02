@@ -73,6 +73,19 @@ A function is **tail-recursive** if the recursive call is the **outermost** oper
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day04.hs](../practise/Day04.hs) | **Run Tests:** `./tests/run_day.sh 04`
+
+0. **Predict Before Running:**
+   - What happens if `msort` omits the `[x]` base case (`msort [] = []` only)?
+   - Which returns in $O(1)$ space on `[1..]` (infinite): `take 3 (map (+1) [1..])` or `reverseTR [1..]`?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - Infinite recursion: `halve [x]` yields `([], [x])`, so `msort [x]` keeps calling `msort [x]`.
+   - `take 3 (map (+1) [1..])` uses guarded recursion (`:`) and finishes immediately; `reverseTR [1..]` never terminates because it must reach `[]`.
+
+   </details>
+
 1. **Standard List Recursion:** Implement from scratch (without Prelude versions):
    - `myAnd :: [Bool] -> Bool`
    - `myConcat :: [[a]] -> [a]`
@@ -88,6 +101,23 @@ A function is **tail-recursive** if the recursive call is the **outermost** oper
    - `fibTR :: Int -> Integer` (use *two* accumulators `(a, b)` for $O(n)$ Fibonacci!)
    - `maxListTR :: Ord a => [a] -> Maybe a`
 4. **Mutual Recursion:** Write `myEven :: Int -> Bool` and `myOdd :: Int -> Bool` using mutual recursion for non-negative integers.
+5. **Debug the Broken Code:** Spot the two termination/performance bugs:
+   ```haskell
+   repBad 0 _ = []
+   repBad n x = x : repBad (n - 1) x
+
+   maxBad [x]    = x
+   maxBad (x:xs) = max x (maxBad xs)
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - `repBad (-1) 'a'` loops forever; guard `| n <= 0 = []`.
+   - `maxBad []` crashes with non-exhaustive pattern; return `Maybe a` (`Nothing` on `[]`).
+
+   </details>
+
+- **Edge Cases to Test:** Negative counts in `myReplicate (-2) 'a'`, empty lists in `myAnd []`, `msort []`, `maxListTR []`, and `factTR 0 == 1`.
 
 <details>
 <summary>GHCi Verification Checks</summary>

@@ -124,11 +124,41 @@ factor = (token (char '(') *> expr <* token (char ')'))
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day22.hs](../practise/Day22.hs) | **Run Tests:** `./tests/run_day.sh 22`
+
+0. **Predict Before Running:**
+   - What does `parse (many (sat isDigit)) "abc"` return vs `parse (some (sat isDigit)) "abc"`?
+   - Why does `parse expr "10 - 3 - 2"` return `9` instead of `5` if `-` uses right-recursive `expr = term - expr`?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `many` succeeds with `[("", "abc")]` (0 matches); `some` fails with `[]` ($\ge 1$ match required).
+   - Right recursion groups `10 - (3 - 2) = 9`, whereas `chainl1` groups `(10 - 3) - 2 = 5`.
+
+   </details>
+
 1. **Build `Parser.hs` From Scratch:** Type out `Parser`, `item`, `Functor`, `Applicative`, `Monad`, `Alternative`, `sat`, `char`, `string`, `nat`, `int` (supporting negative numbers like `"-42"`), and `token` without copying.
 2. **Extend the Arithmetic Parser:**
    - Add subtraction `-` and division `/` (**left-associatively!** `10 - 3 - 2` must evaluate to `5`, not `9`—implement `chainl1 :: Parser a -> Parser (a -> a -> a) -> Parser a` to do this cleanly).
 3. **Parse into an AST:** Instead of returning `Int`, parse `"1 + 2 * (3 + 4)"` into `Expr` (`Val Int | Add Expr Expr | Mul Expr Expr`).
 4. **Structured Data Parser:** Write a parser for comma-separated integer lists like `"[1, 2, 3]"` (handling spaces and `[]`), or simple key-value pairs `"age=21; score=95"`.
+5. **Debug the Broken Code:** Spot the infinite loop and the `read ""` crash:
+   ```haskell
+   natBad :: Parser Int
+   natBad = read <$> many digit
+
+   exprBad :: Parser Int
+   exprBad = (do e <- exprBad; _ <- char '+'; t <- term; return (e + t)) <|> term
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - `many digit` matches `""` and calls `read ""` (crash!); use `some digit`.
+   - `exprBad` calls `exprBad` before consuming input (left recursion $\Rightarrow$ infinite loop!). Parse `term` first (or use `chainl1`).
+
+   </details>
+
+- **Edge Cases to Test:** Left-associative `10 - 3 - 2 == 5` and `20 / 5 / 2 == 2`, negative ints `"-123abc"`, and empty list `"[]"` in `intListP`.
 
 <details>
 <summary>GHCi Verification Checks</summary>

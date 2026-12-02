@@ -73,6 +73,21 @@ data Student = Student
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day06.hs](../practise/Day06.hs) | **Run Tests:** `./tests/run_day.sh 06`
+
+0. **Predict Before Running:** Which declarations fail to compile and why?
+   - `type Ring = (Int, Ring)`
+   - `newtype Vec2 = Vec2 Double Double`
+   - `newtype Id a = Id a`
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `type Ring = (Int, Ring)` fails (cycle in type synonym; recursive types require `data` or `newtype`).
+   - `newtype Vec2 = Vec2 Double Double` fails (`newtype` must have **exactly 1 constructor and 1 field**; use `data`).
+   - `newtype Id a = Id a` compiles cleanly!
+
+   </details>
+
 1. **Natural Numbers (`Nat`):**
    - Define `data Nat = Zero | Succ Nat deriving (Show, Eq)`.
    - Implement `int2nat :: Int -> Nat`, `addNat :: Nat -> Nat -> Nat`, and `multNat :: Nat -> Nat -> Nat` using `addNat`.
@@ -83,6 +98,26 @@ data Student = Student
    - Define `data List a = Nil | Cons a (List a) deriving (Show, Eq)`.
    - Write `toList :: [a] -> List a`, `fromList :: List a -> [a]`, `mapList :: (a -> b) -> List a -> List b`, and `appendList :: List a -> List a -> List a`.
 4. **`newtype` Practice:** Define `newtype Celsius = C Double` and `newtype Fahrenheit = F Double`. Write `toFahrenheit :: Celsius -> Fahrenheit` and verify GHC rejects passing a `Double` directly where `Celsius` is expected.
+5. **Debug the Broken Code:** Fix the `Either` short-circuiting and negative-`Nat` bugs:
+   ```haskell
+   int2natBad :: Int -> Nat
+   int2natBad 0 = Zero
+   int2natBad n = Succ (int2natBad (n - 1))
+
+   evalBad (Div l r) = case evalBad r of
+     Right 0 -> Left "division by zero"
+     Right b -> (\a -> a `div` b) <$> evalBad l
+     Left e  -> Left e
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - `int2natBad (-1)` diverges; guard `n <= 0 = Zero`.
+   - `evalBad` evaluates `r` before `l`—if `l` also errors (e.g., `Div (Div (Val 1) (Val 0)) (Val 0)`), standard left-to-right evaluation should report `l`'s error first (or use `do` binding `a <- evalSafe l` then `b <- evalSafe r`).
+
+   </details>
+
+- **Edge Cases to Test:** Negative `Int` passed to `int2nat`, nested division by zero (`Div (Val 10) (Add (Val 2) (Val (-2)))`), and empty `Nil` list conversions.
 
 <details>
 <summary>GHCi Verification Checks</summary>

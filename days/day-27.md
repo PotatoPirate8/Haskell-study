@@ -37,6 +37,8 @@ Don't just re-read what went wrong—**rebuild the exact mechanism from scratch 
 
 ## 3. Practice Questions (Choose Your Weakest 3 Modules)
 
+> **Starter File:** [Day27.hs](../practise/Day27.hs) | **Run Tests:** `./tests/run_day.sh 27` | **Review Log:** [ERROR_LOG.md](../ERROR_LOG.md)
+
 ### Repair Track A — Zippers & Trees
 - Write a `TreeZipper` that tracks **only** `goLeft`, `goRight`, `goUp`, plus `deleteSubtree :: Zipper a -> Maybe (Zipper a)` (replaces current focus with `Empty` and moves up if possible).
 
@@ -52,6 +54,8 @@ Don't just re-read what went wrong—**rebuild the exact mechanism from scratch 
 
 ### Repair Track E — Structural Induction
 - Prove `foldr (:) ys xs == xs ++ ys` and `reverse (xs ++ ys) == reverse ys ++ reverse xs`.
+
+- **Edge Cases to Test:** Deleting the root in `deleteSubtree`, cycle with no path in `hasPathInd`, nested capture `(λy. λz. x y z)[x := y z]`, and empty nested list `"[]"`.
 
 <details>
 <summary>Repair Completion Check</summary>

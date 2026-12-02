@@ -70,6 +70,19 @@ For example, a broken instance that sets `fmap g (Node x l r) = Node (g x) Empty
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day09.hs](../practise/Day09.hs) | **Run Tests:** `./tests/run_day.sh 09`
+
+0. **Predict Before Running:**
+   - What is the kind (`:k` in GHCi) of `Tree`, `Result`, and `Result String`?
+   - Which Functor law does `fmap _ _ = Empty` violate on `Node 1 Empty Empty`?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `Tree :: * -> *`, `Result :: * -> * -> *`, `Result String :: * -> *`.
+   - Violates **Identity** (`fmap id (Node 1 Empty Empty) == Empty /= Node 1 Empty Empty`) and also **Composition** in general.
+
+   </details>
+
 1. **Write `Functor` Instances:** Implement `Functor` from scratch (without `deriving Functor`) for:
    - `data Box a = Box a`
    - `data LTree a = LLeaf a | LNode (LTree a) (LTree a)`
@@ -81,6 +94,23 @@ For example, a broken instance that sets `fmap g (Node x l r) = Node (g x) Empty
    - Write an unlawful `Functor` instance for `[a]` (e.g., reversing or duplicating elements) and demonstrate in GHCi which Functor law fails.
 3. **Nested Functors:** Use `fmap . fmap` (or `(<$>)` twice) to apply `(+1)` inside `Maybe [Int]` and `[Tree Int]` without pattern matching.
 4. **Function Functor:** Trace `(fmap (*2) (+3)) 10` and explain why `fmap` on `(->) r` is function composition `(.)`.
+5. **Debug the Broken Code:** Fix both invalid `Functor` instance heads:
+   ```haskell
+   instance Functor (Box a) where
+     fmap f (Box x) = Box (f x)
+
+   instance Functor Result where
+     fmap f (Ok x)  = Ok (f x)
+     fmap _ (Err e) = Err e
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - `Functor` requires kind `* -> *`: write `instance Functor Box` (not `Box a`) and `instance Functor (Result e)` (partially applied, not `Result`).
+
+   </details>
+
+- **Edge Cases to Test:** `fmap (+1) (Err "bad")` leaves `"bad"` untouched; `fmap (+1) (Val 3)` inside `Expr` leaves `Val 3` untouched; `(fmap . fmap) (+1) Nothing == Nothing`.
 
 <details>
 <summary>GHCi Verification Checks</summary>

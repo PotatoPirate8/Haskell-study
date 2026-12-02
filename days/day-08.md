@@ -86,6 +86,19 @@ foldExpr fVal fVar fAdd fMul expr = go expr
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day08.hs](../practise/Day08.hs) | **Run Tests:** `./tests/run_day.sh 08`
+
+0. **Predict Before Running:**
+   - What type does `foldTree (\x l r -> l ++ [x] ++ r) []` have?
+   - If `simplify` only checks `(Val 0, r')` *before* simplifying children, what does `simplify (Mul (Add (Val 1) (Val (-1))) (Var "x"))` return?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `Tree a -> [a]` (inorder traversal).
+   - It would fail to simplify to `Val 0` unless children are simplified **first** bottom-up (`case (simplify l, simplify r) of ...`)!
+
+   </details>
+
 1. **`foldTree` Conversions:** Using `foldTree` (no explicit recursion), implement:
    - `countNodes :: Tree a -> Int`
    - `mirrorTree :: Tree a -> Tree a` (swap left and right subtrees everywhere)
@@ -98,6 +111,21 @@ foldExpr fVal fVar fAdd fMul expr = go expr
    - Define `data Prop = Const Bool | PVar Char | Not Prop | And Prop Prop | Imply Prop Prop`.
    - Implement `isTautology :: Prop -> Bool` by extracting distinct variables, generating all boolean assignments, and testing `evalProp`.
 4. **Rose Tree Fold:** Write `foldRose :: (a -> [b] -> b) -> Rose a -> b` and use it to compute `sumRose` and `flattenRose`.
+5. **Debug the Broken Code:** Fix the `foldTree` arity error and the `Prop` tautology bug:
+   ```haskell
+   countBad = foldTree (\x acc -> 1 + acc) 0
+   -- In isTautology:
+   envsBad p = [zip (varsProp p) bs | bs <- bools (length (varsProp p))]
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - `foldTree`'s step function takes **three** arguments (`\x l r -> ...`), not two!
+   - `varsProp p` contains duplicates (e.g., `'A'` appears twice in `Imply (PVar 'A') (PVar 'A')`), causing contradictory/redundant assignments; apply `nub (varsProp p)` first.
+
+   </details>
+
+- **Edge Cases to Test:** Nested simplification `Mul (Add (Val 1) (Val (-1))) (Var "x") == Val 0`, tautology with repeated variable (`Imply (PVar 'A') (PVar 'A')`), and `Empty` tree in `allTree` (`True`!).
 
 <details>
 <summary>GHCi Verification Checks</summary>

@@ -31,6 +31,10 @@ Assessment 3 tests the hardest coding abstractions in the course: **interpreters
 
 ## 3. Practice Questions (60-Minute Timed Set)
 
+> **Starter File:** [Day24.hs](../practise/Day24.hs) | **Run Tests:** `./tests/run_day.sh 24` | **Log Score:** [ERROR_LOG.md](../ERROR_LOG.md)
+>
+> **Suggested Scoring Rubric (100 Marks):** Task 1 (25) + Task 2 (20) + Task 3 (30) + Task 4 (25).
+
 ### Task 1 — Closure Interpreter Extension (15 mins)
 Using `Expr` (`Lit`, `Var`, `Add`, `Lam`, `App`, `Let`) and `Value` (`VInt`, `VClos Name Expr Env`):
 - Implement `eval :: Env -> Expr -> Either String Value` from scratch.
@@ -46,6 +50,8 @@ Write `Parser a` with `Functor`, `Applicative`, `Monad`, `Alternative`, `item`, 
 Define `newtype StackM a = StackM ([Int] -> Either String (a, [Int]))` (combining `State [Int]` + `Either String`!).
 1. Implement `Functor`, `Applicative`, and `Monad` for `StackM`.
 2. Implement `push :: Int -> StackM ()`, `pop :: StackM Int` (failing with `Left "empty stack"` on `[]`), and `addTop :: StackM ()` using `do`-notation.
+
+- **Edge Cases to Test:** `Fst`/`Snd` applied to non-pair `Lit 1`, `addTop` with `< 2` items on stack, `pop` on `[]`, and `pCmds ""` returning `[([], "")]`.
 
 <details>
 <summary>GHCi Verification Checks</summary>

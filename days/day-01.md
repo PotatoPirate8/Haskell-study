@@ -70,6 +70,21 @@ addThree x y z = x + y + z
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day01.hs](../practise/Day01.hs) | **Run Tests:** `./tests/run_day.sh 01`
+
+0. **Predict Before Running:** Without opening GHCi, predict the result/error of:
+   - `take (-1) [1, 2, 3]`
+   - `div 7 2` vs `7 / 2`
+   - `double -3` vs `double (-3)`
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `take (-1) [1, 2, 3]` $\rightarrow$ `[]` (`take` clamps negative counts to `0`).
+   - `div 7 2` $\rightarrow$ `3` (`Integral`), while `7 / 2` $\rightarrow$ `3.5` (`Fractional`).
+   - `double -3` $\rightarrow$ parse/type error (parsed as `double - 3`); `double (-3)` $\rightarrow$ `-6`.
+
+   </details>
+
 1. **GHCi Fluency:** Start `ghci`, enable warnings with `:set -Wall`, and inspect the types of `head`, `tail`, `take`, `(++)`, `div`, `(/)`, and `not` using `:t`.
 2. **Script Basics:** Create `Day01.hs` and implement without type errors:
    - `average :: [Int] -> Double` (hint: use `fromIntegral`).
@@ -81,6 +96,7 @@ addThree x y z = x + y + z
    badDiv xs = sum xs / length xs
    negCheck = double -5
    ```
+- **Edge Cases to Test:** Singleton lists (`[42]`) for `lastElem`, `initList`, and `average`; empty `[]` and length-1/length-2 lists for `middleThree`.
 
 <details>
 <summary>GHCi Verification Checks</summary>

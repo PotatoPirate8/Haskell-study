@@ -90,6 +90,19 @@ play secret = do
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day20.hs](../practise/Day20.hs) | **Run Tests:** `./tests/run_day.sh 20`
+
+0. **Predict Before Running:**
+   - What does `do { putStr "A"; return (); putStrLn "B" }` print?
+   - What is the type of `let x = getLine` inside a `do` block?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `"AB"` (`return ()` does **not** exit a `do` block early!).
+   - `x :: IO String` (you need `x <- getLine` to bind `x :: String`).
+
+   </details>
+
 1. **Basic `IO` Primitives:**
    - Implement `myPutStr :: String -> IO ()` using `sequence_` and `map putChar`.
    - Implement `myGetLine :: IO String` recursively using `getChar`.
@@ -98,6 +111,22 @@ play secret = do
 3. **Interactive Adder / Guess-the-Number:**
    - Write `adder :: IO ()` that reads `n :: Int`, reads `n` numbers one per line, and prints their sum (`readLn :: Read a => IO a` or `read <$> getLine`).
 4. **Testing Pure vs `IO`:** Write unit assertions in GHCi for `match` and your updated pure `stepHangman` function, then play one round via `main`.
+5. **Debug the Broken Code:** Fix the `IO` binding error and `sequence_` return-type mistake:
+   ```haskell
+   badPutStr s = sequence (map putChar s)  -- what is its type?
+   badEcho = do
+     let line = getLine
+     putStrLn line
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - `sequence (map putChar s)` has type `IO [()]`, not `IO ()`; use `sequence_` (or recursion returning `return ()`).
+   - `let line = getLine` binds `line :: IO String`, failing on `putStrLn line`; use `line <- getLine`.
+
+   </details>
+
+- **Edge Cases to Test:** Guessing the full secret word directly, losing on the final life (`lives == 1`), and `myPutStr ""` printing nothing cleanly.
 
 <details>
 <summary>GHCi Verification Checks</summary>

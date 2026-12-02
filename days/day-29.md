@@ -36,6 +36,19 @@ In a computer-aided exam, panicking over a 15-line GHC error wastes huge amounts
 
 ## 3. Practice Questions (Timed Micro-Drills)
 
+> **Starter File:** [Day29.hs](../practise/Day29.hs) | **Run Tests:** `./tests/run_day.sh 29`
+
+0. **Predict Before Running:** In Drill 6, which *exact* error message category from the table above corresponds to each of `f1`, `f2`, `f3`, and `f4`?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `f1` $\rightarrow$ `Occurs check: cannot construct the infinite type` (`x` vs `[x]`)
+   - `f2` $\rightarrow$ `Ambiguous type variable` (`read`)
+   - `f3` $\rightarrow$ `Could not deduce (Eq a)`
+   - `f4` $\rightarrow$ `parse error` / `possibly incorrect indentation` (if misaligned across lines)
+
+   </details>
+
 Run each drill with a stopwatch—aim to compile cleanly with `:set -Wall`:
 
 1. **Drill 1 (< 3 mins):** Write `newtype Wrap a = Wrap a` + `Functor`, `Applicative`, and `Monad` instances from scratch.
@@ -58,6 +71,8 @@ Run each drill with a stopwatch—aim to compile cleanly with `:set -Wall`:
    f4 x = let y = x + 1 in
      y * 2
    ```
+
+- **Edge Cases to Test:** Empty lists in `pairsCond' [] [1..3]`, `Empty` tree in `inorder`, `goUp` at root in `TreeZipper`, and `parse (sat (== 'a')) ""` returning `[]`.
 
 <details>
 <summary>Drill 6 Diagnosis</summary>

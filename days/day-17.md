@@ -32,6 +32,10 @@ Assessment 2 combines **coding (graphs + lazy streams)** with **formal reasoning
 
 ## 3. Practice Questions (60-Minute Timed Set)
 
+> **Starter File (Part A):** [Day17.hs](../practise/Day17.hs) | **Run Tests:** `./tests/run_day.sh 17` | **Log Score:** [ERROR_LOG.md](../ERROR_LOG.md)
+>
+> **Suggested Scoring Rubric (100 Marks):** Part A #1 (25) + Part A #2 (25) + Part B #3 (20) + Part B #4 (15) + Part B #5 (15).
+
 ### Part A — Coding (30 mins)
 1. **Cyclic Graph Reachability (15 mins):** Given `type Graph a = [(a, [a])]`, write `reachable :: Eq a => Graph a -> a -> [a]` returning all distinct vertices reachable from `start` (must terminate on cycles and disconnected graphs).
 2. **Lazy Infinite Streams (15 mins):**
@@ -51,6 +55,8 @@ Assessment 2 combines **coding (graphs + lazy streams)** with **formal reasoning
 5. **Lambda Calculus (10 mins):**
    - Compute $FV((\lambda x.\, \lambda y.\, x\, z)\, (x\, y))$.
    - Reduce $(\lambda x.\, \lambda y.\, y\, x)\, (y\, w)$ to normal form without variable capture.
+
+- **Edge Cases to Test:** Cycles + disconnected components in `reachable`, deduplicating `2*3 == 3*2 == 6` in `hamming`, and `Empty` base case in `sum (flatten t) == sumTree t`.
 
 <details>
 <summary>GHCi Verification Checks (Part A) & Key Checks (Part B)</summary>

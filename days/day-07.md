@@ -80,6 +80,19 @@ instance Eq a => Eq (Tree a) where
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day07.hs](../practise/Day07.hs) | **Run Tests:** `./tests/run_day.sh 07`
+
+0. **Predict Before Running:**
+   - Why does `isBST (Node 5 (Node 3 Empty (Node 9 Empty Empty)) Empty)` equal `False` even though `3 < 5` and `3 < 9`?
+   - What happens if you write `instance Eq (Tree a)` without `Eq a =>`?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `9` sits in the **left subtree** of `5` (`9 > 5`), violating the global BST invariant!
+   - Compile error (`No instance for (Eq a) arising from a use of '=='`).
+
+   </details>
+
 1. **Custom Typeclass:**
    - Define `class Pretty a where pretty :: a -> String`.
    - Write `Pretty` instances for `Bool`, `[a]` (requiring `Pretty a`), and `Tree a` (requiring `Pretty a`, indenting or formatting with parentheses).
@@ -90,6 +103,29 @@ instance Eq a => Eq (Tree a) where
    - Write `leaves :: LTree a -> Int` and `balanced :: LTree a -> Bool` (difference in leaf counts of left and right subtrees at every node is $\le 1$).
    - Write `balance :: [a] -> LTree a` that converts a non-empty list into a balanced `LTree`.
 4. **Rose Trees:** Write `countRose :: Rose a -> Int` and `depthRose :: Rose a -> Int` for `data Rose a = Rose a [Rose a]`.
+5. **Debug the Broken Code:** Spot both bugs (one compile/runtime crash, one logic bug):
+   ```haskell
+   depthBad :: Rose a -> Int
+   depthBad (Rose _ cs) = 1 + maximum (map depthBad cs)
+
+   isBSTBad :: Ord a => Tree a -> Bool
+   isBSTBad Empty = True
+   isBSTBad (Node x l r) = okLeft l && okRight r && isBSTBad l && isBSTBad r
+     where
+       okLeft Empty        = True
+       okLeft (Node y _ _) = y < x
+       okRight Empty        = True
+       okRight (Node y _ _) = x < y
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - `depthBad (Rose 1 [])` calls `maximum []` and crashes! Add `depthRose (Rose _ []) = 1`.
+   - `isBSTBad` only checks immediate children; pass `(lo, hi :: Maybe a)` bounds downward.
+
+   </details>
+
+- **Edge Cases to Test:** Deep-violation BST (`Node 5 (Node 3 Empty (Node 9 Empty Empty)) Empty`), `Empty` tree in `isBST`, leaf-only `Rose x []`, and odd-length lists in `balance`.
 
 <details>
 <summary>GHCi Verification Checks</summary>

@@ -99,12 +99,41 @@ evalSteps step t = maybe t (evalSteps step) (step t)
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day18.hs](../practise/Day18.hs) | **Run Tests:** `./tests/run_day.sh 18`
+
+0. **Predict Before Running:**
+   - Does `stepCBN` reduce `Lam "x" (App (Lam "y" (Var "y")) (Var "x"))`? What about `stepNormal`?
+   - What happens if `freshName` only checks `freeVars s` and forgets `freeVars body`?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `stepCBN` returns `Nothing` (it does not reduce under `Lam`); `stepNormal` steps to `Just (Lam "x" (Var "x"))`.
+   - In `(λy. y1 x)[x := y]`, `y1` is not in `freeVars (Var "y")`, so picking `y' = "y1"` would accidentally capture the free `y1` already inside `body`!
+
+   </details>
+
 1. **Substitution Unit Tests:** Test `subst` on:
    - `(λy. x y)[x := y]` (must rename `y` to `y1`, yielding `Lam "y1" (App (Var "y") (Var "y1"))`!).
    - `(λx. x)[x := y]` (must stay `Lam "x" (Var "x")`).
 2. **Normal Order Full Reduction:** Write `stepNormal :: Term -> Maybe Term` that *does* reduce inside `Lam` bodies (full $\beta$-reduction to normal form) and compare it with `stepCBN` and `stepCBV`.
 3. **Trace Printer:** Write `prettyTerm :: Term -> String` and `traceEval :: Int -> (Term -> Maybe Term) -> Term -> [String]` to print up to `n` reduction steps cleanly.
 4. **Church Numerals in Code:** Represent `zero`, `succ`, `add`, and `toInt` (by applying a numeral to `(+1)` / an `Int` constructor if you add `Lit Int | Succ` to `Term`) and test `add two three` with your evaluator!
+5. **Debug the Broken Code:** Why does this `subst` fail on `(λy. y y1 x)[x := y]`?
+   ```haskell
+   substBad x s (Lam y body)
+     | y == x                 = Lam y body
+     | y `notElem` freeVars s = Lam y (substBad x s body)
+     | otherwise              = Lam y' (substBad x s (substBad y (Var y') body))
+         where y' = freshName (freeVars s) y
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - `freshName (freeVars s) y` ignores `freeVars body`, so `y' = "y1"` collides with `y1` in `body`! Pass `freeVars s ++ freeVars body ++ [x]`.
+
+   </details>
+
+- **Edge Cases to Test:** Shadowing `(λx. x)[x := y]`, capture avoidance `(λy. x y)[x := y]`, `stepCBN` discarding `Omega`, and bounded `traceEval` on `Omega`.
 
 <details>
 <summary>GHCi Verification Checks</summary>

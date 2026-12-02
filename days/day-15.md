@@ -73,6 +73,19 @@ Compare how `square (1 + 2)` evaluates under each strategy:
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day15.hs](../practise/Day15.hs) | **Run Tests:** `./tests/run_day.sh 15`
+
+0. **Predict Before Running:**
+   - What does `:sprint xs` print right after `let xs = map (*2) [1..5] :: [Int]`?
+   - Why does `take 0 infTree` / `cutTree 0 infTree` terminate even though `infTree` has no base case?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `xs = _` (completely unevaluated thunk).
+   - `cutTree 0 _` matches `n <= 0` *before* inspecting `infTree`, so `infTree` is never forced.
+
+   </details>
+
 1. **Reduction Traces:** Given `mult (x, y) = x * y` and `inf = 1 + inf`, trace step-by-step:
    - `fst (1 + 2, inf)` under CBV vs CBN.
    - `(\x -> x + x) (2 * 3)` under CBV, CBN, and Call by Need (counting total multiplications/additions in each!).
@@ -90,6 +103,20 @@ Compare how `square (1 + 2)` evaluates under each strategy:
    - Implement `iterate' :: (a -> a) -> a -> [a]`.
    - Implement Newton's square root approximation `sqroot :: Double -> Double` using an infinite sequence of approximations `next a = (a + n/a) / 2` and stopping when `abs (a - b) < 1e-9`.
    - Define an infinite binary tree `infTree :: Tree (Int, Int)` where root is `(0,0)` and node `(l, r)` has children `(l+1, r)` and `(l, r+1)`, plus `cutTree :: Int -> Tree a -> Tree a` to take the top `n` levels.
+4. **Debug the Broken Code:** Why does `cutBad` loop forever when given `infTree`?
+   ```haskell
+   cutBad _ Empty        = Empty
+   cutBad 0 _            = Empty
+   cutBad n (Node x l r) = Node x (cutBad (n - 1) l) (cutBad (n - 1) r)
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - Pattern-matching `Empty` **first** forces `infTree` to WHNF even when `n == 0` (and negative `n` would also miss `0`). Always check `n <= 0` **first** (`cutTree n _ | n <= 0 = Empty`)!
+
+   </details>
+
+- **Edge Cases to Test:** `cutTree 0 infTree == Empty`, `cutTree (-1) infTree == Empty`, and `sqroot` on perfect squares (`9.0`) vs non-squares (`2.0`).
 
 <details>
 <summary>GHCi Verification Checks</summary>

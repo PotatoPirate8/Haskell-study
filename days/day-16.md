@@ -63,6 +63,19 @@ Two critical conventions:
 
 ## 3. Practice Questions
 
+> **Optional FV Checker:** [Day16.hs](../practise/Day16.hs) | **Run Tests:** `./tests/run_day.sh 16`
+
+0. **Predict Before Running:**
+   - Does $\lambda x.\, x\, y$ mean $(\lambda x.\, x)\, y$ or $\lambda x.\, (x\, y)$?
+   - Is $(\lambda x.\, y)\, x$ safe to reduce without $\alpha$-conversion, or does $x$ get captured?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - $\lambda x.\, (x\, y)$ (a lambda body extends as far right as possible).
+   - Safe without $\alpha$-conversion! Only $\lambda x$ is stripped, leaving $y$ (`y` does not capture free `x`).
+
+   </details>
+
 1. **Disambiguating Parentheses:** Fully parenthesize:
    - $\lambda x.\, \lambda y.\, x\, y\, z$
    - $(\lambda x.\, x\, y)(\lambda z.\, z)\, w$
@@ -76,6 +89,17 @@ Two critical conventions:
    - $(\lambda x.\, z)\, ((\lambda w.\, w\, w)(\lambda w.\, w\, w))$ under normal order vs applicative order.
 4. **Church Booleans & Numerals (if covered in lecture):**
    - Given $\text{TRUE} = \lambda x\, y.\, x$, $\text{FALSE} = \lambda x\, y.\, y$, and $\text{AND} = \lambda p\, q.\, p\, q\, p$, reduce $\text{AND TRUE FALSE}$ and verify it reduces to $\text{FALSE}$.
+5. **Debug the Broken Reduction:** Spot the variable-capture error below:
+   ```text
+     (λx. λy. x y) (y z)
+   →β λy. (y z) y     -- BUG!
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - `y` is free in `(y z)`, so substituting directly under `λy` captures it. First $\alpha$-rename `λy` to `λw`, giving `λw. (y z) w`.
+
+   </details>
 
 <details>
 <summary>Quick Answers for Self-Check</summary>

@@ -91,6 +91,19 @@ map f (x:xs) = f x : map f xs      -- map.2
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day14.hs](../practise/Day14.hs) | **Run Tests:** `./tests/run_day.sh 14`
+
+0. **Predict Before Running:**
+   - Why should you induct on `xs` (not `zs`) to prove `(xs ++ ys) ++ zs == xs ++ (ys ++ zs)`?
+   - Why can't you prove `revAcc xs [] == reverse xs` directly by induction on `xs` without generalizing `[]` to `acc`?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `(++)` pattern-matches on its *first* argument (`[]` and `x:xs`), so inducting on `xs` unlocks `(++).1` and `(++).2` immediately.
+   - In the inductive step `revAcc (x:xs) [] = revAcc xs [x]`, the second argument is `[x]`, not `[]`, so an IH restricted to `[]` doesn't apply!
+
+   </details>
+
 Write out full step-by-step proofs (labeling every rule/IH used), and write quick test properties in GHCi to verify each equation on sample inputs:
 
 1. **List Associativity:** Prove `(xs ++ ys) ++ zs == xs ++ (ys ++ zs)` by structural induction on `xs`.
@@ -100,6 +113,21 @@ Write out full step-by-step proofs (labeling every rule/IH used), and write quic
    - `size (mirror t) == size t`
    - `inorder (mirror t) == reverse (inorder t)` (you will need `reverse (as ++ bs) == reverse bs ++ reverse as` as a lemma!).
 4. **Accumulator Proof:** Prove `revAcc xs acc == reverse xs ++ acc` where `revAcc [] acc = acc` and `revAcc (x:xs) acc = revAcc xs (x:acc)`, then deduce `revAcc xs [] == reverse xs`.
+5. **Debug the Broken Proof:** Spot the hidden circularity/gap in this inductive step for `inorder (mirror t) == reverse (inorder t)`:
+   ```text
+   IH: inorder (mirror l) == reverse (inorder l)
+   ...
+   = reverse (inorder r) ++ [x] ++ reverse (inorder l)
+   = reverse (inorder l ++ [x] ++ inorder r)   -- (no justification!)
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - You must state and use the **reverse-append lemma** `reverse (as ++ bs) == reverse bs ++ reverse as` (along with `reverse [x] == [x]` and associativity of `(++)`) to justify that step!
+
+   </details>
+
+- **Edge Cases to Test (in `Day14.hs`):** Empty lists/trees (`[]`, `Empty`), singletons, and non-symmetric trees (where `mirror t /= t`).
 
 <details>
 <summary>GHCi Property Sanity Check Pattern</summary>

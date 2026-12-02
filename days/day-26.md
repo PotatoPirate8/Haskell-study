@@ -37,6 +37,10 @@
 
 ## 3. Practice Questions (2-Hour Full Mock Exam #1)
 
+> **Starter File:** [Day26.hs](../practise/Day26.hs) | **Run Tests:** `./tests/run_day.sh 26` | **Log Score:** [ERROR_LOG.md](../ERROR_LOG.md)
+>
+> **Suggested Scoring Rubric (100 Marks):** Q1 (12) + Q2 (12) + Q3 (20) + Q4 (18) + Q5 (18) + Q6 (20).
+
 ### Q1 — Comprehensions, `zip` & Tail Recursion (15 mins)
 1. Write `rleEncode :: Eq a => [a] -> [(a, Int)]` and `rleDecode :: [(a, Int)] -> [a]` (run-length encoding).
 2. Write a tail-recursive `longestStreak :: Eq a => [a] -> Int` (length of longest consecutive identical run).
@@ -61,6 +65,8 @@ Given `data Tree a = Empty | Node a (Tree a) (Tree a)`:
 ### Q6 — Interpreters, Parsing & Monads (25 mins)
 1. Implement `Parser` (`Functor`, `Applicative`, `Monad`, `Alternative`) and parse balanced brackets `"(())()"` returning nesting depth (`Int`).
 2. Given `data Expr = Lit Int | Var String | Lam String Expr | App Expr Expr`, implement a lexical-closure `eval :: Env -> Expr -> Either String Value`.
+
+- **Edge Cases to Test:** Empty input in `longestStreak [] == 0`, `rleEncode [] == []`, `parensDepth "" == [(0, "")]`, unreachable BFS target returning `Nothing`, and lexical shadowing in `eval`.
 
 <details>
 <summary>Post-Mock Verification Checks</summary>
@@ -194,7 +200,23 @@ parensDepth = maximum . (0 :) <$> many oneGroup
       _ <- char ')'
       return (1 + d)
 ```
-For `eval`: implement `Lit`, `Var`, `Lam`, `App` using `VClos x body closEnv`, ensuring `App` evaluates `body` under `(x, va) : closEnv`.
+For `eval`:
+```haskell
+type Env = [(String, Value)]
+data Expr = ELit Int | EVar String | ELam String Expr | EApp Expr Expr deriving (Show, Eq)
+data Value = VInt Int | VClos String Expr Env deriving (Show, Eq)
+
+eval :: Env -> Expr -> Either String Value
+eval _   (ELit n)      = Right (VInt n)
+eval env (EVar x)      = maybe (Left ("Unbound: " ++ x)) Right (lookup x env)
+eval env (ELam x body) = Right (VClos x body env)
+eval env (EApp f arg)  = do
+  vf <- eval env f
+  va <- eval env arg
+  case vf of
+    VClos x body closEnv -> eval ((x, va) : closEnv) body
+    _                    -> Left "Cannot apply non-function"
+```
 
 **Alternative Solutions (Direct Recursion, without `span`/`concatMap`/`replicate`/`foldr`/`iterate`):**
 ```haskell

@@ -34,6 +34,10 @@ Treat today like a real **60-minute computer-aided mini-exam**:
 
 ## 3. Practice Questions (60-Minute Timed Set)
 
+> **Starter File:** [Day11.hs](../practise/Day11.hs) | **Run Tests:** `./tests/run_day.sh 11` | **Log Score:** [ERROR_LOG.md](../ERROR_LOG.md)
+>
+> **Suggested Scoring Rubric (100 Marks):** Task 1 (15) + Task 2 (15) + Task 3 (20) + Task 4 (25) + Task 5 (25). Deduct 5 marks if `:set -Wall` emits warnings or edge cases (`[]`, `Empty`, invalid paths) crash.
+
 ### Task 1 — List Comprehensions & `zip` (10 mins)
 Write `runs :: Eq a => [a] -> [[a]]` (groups consecutive equal elements, like `Data.List.group`) and `localMaxima :: Ord a => [a] -> [a]` (returns elements strictly greater than both immediate neighbors, using `zip3`).
 
@@ -60,6 +64,8 @@ Implement `goLeft`, `goRight`, `goUp`, `modify`, and `topMost` for `Tree a`, the
 updateAtPath :: [Char] -> (a -> a) -> Tree a -> Maybe (Tree a)
 -- 'L' moves left, 'R' moves right; applies f at the target node and returns the full updated tree.
 ```
+
+- **Edge Cases to Test:** Empty lists in `runs ""` and `localMaxima [1,2]`, negative-sum paths vs non-leaf stops (`hasPathSum 3 (Node 1 (Node 2 (Node 3 Empty Empty) Empty) Empty) == False` if leaf-required), and invalid path `"LL"` returning `Nothing`.
 
 <details>
 <summary>Self-Grading Checklist & Test Cases</summary>

@@ -89,6 +89,19 @@ Just (myTree, []) >>= goLeft >>= goRight >>= Just . modify (*10)
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day10.hs](../practise/Day10.hs) | **Run Tests:** `./tests/run_day.sh 10`
+
+0. **Predict Before Running:**
+   - If you are at `(Empty, [LeftCrumb 1 (Node 3 Empty Empty)])`, what does `goUp` return?
+   - What does `goForward ([], [3,2,1])` return?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `Just (Node 1 Empty (Node 3 Empty Empty), [])` (moving up from `Empty` is valid!).
+   - `Nothing` (no elements remain ahead of the cursor).
+
+   </details>
+
 1. **List Zipper:**
    - Implement `ListZipper a` with `fromList`, `toList`, `goForward`, `goBack`, `replaceHead :: a -> ListZipper a -> Maybe (ListZipper a)`, and `insertAt :: a -> ListZipper a -> ListZipper a`.
 2. **Tree Zipper Core:**
@@ -98,6 +111,23 @@ Just (myTree, []) >>= goLeft >>= goRight >>= Just . modify (*10)
    - Write `findNode :: Eq a => a -> Tree a -> Maybe (Zipper a)` that returns a zipper focused on the first node equal to `x` (BFS or DFS).
 4. **Rose Tree Zipper (Challenge):**
    - For `data Rose a = Rose a [Rose a]`, design a `RoseCrumb a` storing `(parentValue, leftSiblingsReversed, rightSiblings)` and implement `goDownFirst`, `goRightSibling`, and `goUpRose`.
+5. **Debug the Broken Code:** Spot the classic `goUp` reconstruction bug and `findNode` search bug:
+   ```haskell
+   goUpBad (t, LeftCrumb x r : bs) = Just (Node x r t, bs)
+
+   findBad x (Node y _ _, _)
+     | x == y = ...
+   -- Bug: returns goLeft z >>= go directly without falling back to goRight on Nothing!
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - `LeftCrumb x r` means we went **left**, so `t` must go back on the **left**: `Node x t r`.
+   - In `findNode`, match `case goLeft z >>= go of { Just f -> Just f; Nothing -> goRight z >>= go }` so a miss in the left subtree still searches the right subtree!
+
+   </details>
+
+- **Edge Cases to Test:** `goUp` at the root returns `Nothing`; invalid path `[L, R, L]` in `followPath` returns `Nothing`; `findNode` finding a value in the *right* subtree when the left subtree doesn't contain it.
 
 <details>
 <summary>GHCi Verification Checks</summary>

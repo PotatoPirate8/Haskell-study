@@ -73,6 +73,19 @@ foldl f v (x:xs) = foldl f (f v x) xs
 
 ## 3. Practice Questions
 
+> **Starter File:** [Day05.hs](../practise/Day05.hs) | **Run Tests:** `./tests/run_day.sh 05`
+
+0. **Predict Before Running:**
+   - What is `foldr (-) 0 [1, 2, 3]` vs `foldl (-) 0 [1, 2, 3]`?
+   - Does `foldr (||) False (repeat True)` terminate? What about `foldl (||) False (repeat True)`?
+   <details>
+   <summary>Prediction Answers</summary>
+
+   - `foldr (-) 0 [1,2,3] = 1 - (2 - (3 - 0)) = 2`; `foldl (-) 0 [1,2,3] = ((0 - 1) - 2) - 3 = -6`.
+   - `foldr` returns `True` immediately (`True || _` ignores 2nd arg); `foldl` loops forever trying to reach `[]`.
+
+   </details>
+
 1. **Comprehension to HOF:** Rewrite `[f x | x <- xs, p x]` using only `map` and `filter`.
 2. **Everything as `foldr`:** Implement these using `foldr` (no explicit recursion):
    - `mapF :: (a -> b) -> [a] -> [b]`
@@ -82,6 +95,20 @@ foldl f v (x:xs) = foldl f (f v x) xs
    - `dec2int :: [Int] -> Int` converting `[2, 3, 4, 5]` to `2345` using `foldl`.
 3. **Unfold Pattern:** Write `unfold :: (b -> Bool) -> (b -> a) -> (b -> b) -> b -> [a]` (stops when predicate is `True`, produces head with `h`, updates seed with `t`), then use `unfold` to implement `int2bin` and `mapU`.
 4. **Pipeline Practice:** Write `altMap :: (a -> b) -> (a -> b) -> [a] -> [b]` that alternates applying two functions across a list (`altMap (+10) (+100) [0,1,2,3,4] == [10,101,12,103,14]`), then use it to implement Luhn's card check algorithm.
+5. **Debug the Broken Code:** Fix the argument-order / Luhn parity bug:
+   ```haskell
+   decBad = foldl (\d acc -> acc * 10 + d) 0
+   luhnBad xs = sum (altMap id luhnDouble xs) `mod` 10 == 0
+   ```
+   <details>
+   <summary>Debug Fix</summary>
+
+   - In `foldl`, the accumulator comes **first**: `\acc d -> acc * 10 + d`.
+   - Luhn doubles every second digit *from the right*; `reverse xs` before `altMap` (e.g., `luhn [1,7,8,4] == True`, `luhn [4,7,8,3] == False`).
+
+   </details>
+
+- **Edge Cases to Test:** Empty list on `dec2int [] == 0`, `mapF`, `filterF`, `altMap`; both valid (`[1,7,8,4]`) and invalid (`[4,7,8,3]`) Luhn card numbers.
 
 <details>
 <summary>GHCi Verification Checks</summary>
