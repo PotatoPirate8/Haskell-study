@@ -1,127 +1,171 @@
-[← Previous: Day 08](day-08.md) | [Index](../README.md) | [Next: Day 10 →](day-10.md)
+[← Day 08](day-08.md) | [Index](../README.md) | [Day 10 →](day-10.md)
 
-# Day 09 — Functors & Functor Laws
+# Day 09 — Defining Typeclasses (`class`, `instance`, `deriving`) & Tree Data Structures
 
-- **Phase:** 2 — Typeclasses, Trees, Functors & Zippers
-- **Syllabus:** Week 5 (Lectures 13–15, Lab 9–10)
-- **Topics:** Functors
-- **Target Time:** 1.5–2 hours
+- **Phase:** 2 — Higher-Order Functions, ADTs, Typeclasses, Trees & Zippers
+- **Syllabus:** Week 7 (Lectures 19–21)
+- **Slides & PDFs:** [Haskell_Lecture_19.pdf](../slides/Week%207%20Lectures/Haskell_Lecture_19.pdf), [Haskell_Lecture_20.pdf](../slides/Week%207%20Lectures/Haskell_Lecture_20.pdf), [Haskell_Lecture_21.pdf](../slides/Week%207%20Lectures/Haskell_Lecture_21.pdf)
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) (§§4.3, 5.2)
+- **Target Time:** 2 hours
 
 ---
 
 ## 1. Reading Material
 
-- **Course Notes:** Week 5 Lectures 13–15 (Functors) & Lab 9–10.
+- **Course Slides:**
+  - [Haskell_Lecture_19.pdf](../slides/Week%207%20Lectures/Haskell_Lecture_19.pdf) — `class` definitions, superclass constraints (`Eq a => Ord a`), default methods, `instance` declarations, `deriving` rules and failures.
+  - [Haskell_Lecture_20.pdf](../slides/Week%207%20Lectures/Haskell_Lecture_20.pdf) — `BinTree` (`depth`, `size`), Red-Black tree invariants & constructor design (`String` vs `Bool` vs `RedNode`/`BlackNode`, `blackH`).
+  - [Haskell_Lecture_21.pdf](../slides/Week%207%20Lectures/Haskell_Lecture_21.pdf) — 5 tree variations (`LTree`, `ITree`, `DTree`, `MTree`, `RTree`) and `countLeaves`.
 - **Supplementary Reading (Optional):**
-  - *Programming in Haskell* (Hutton): Ch. 12 (Monads and More, §12.1 Functors).
-  - *Learn You a Haskell*: Ch. 7 (*The Functor typeclass*) & Ch. 11 (*Functors, Applicative Functors and Monoids*).
+  - *Programming in Haskell* (Hutton, 2nd ed.): Ch. 8 (§§8.4–8.6).
+  - *Learn You a Haskell for Great Good!* (LYAH): Ch. 7 (*Derived instances*, *Typeclasses 102*).
 
 ---
 
 ## 2. How It Works
 
-### What Is a `Functor`?
-A `Functor` is any **type constructor of kind `* -> *`** (a container or computational context taking one type parameter) whose contents can be mapped over while **preserving structure**:
+### Defining Typeclasses (`class`), Superclasses & `instance`
 ```haskell
-class Functor f where
-  fmap :: (a -> b) -> f a -> f b
+class Eq a => MyOrd a where
+  leq  :: a -> a -> Bool
+  min' :: a -> a -> a
+  min' x y = if leq x y then x else y   -- default method implementation
+```
+- **Superclass constraint (`Eq a =>`):** Every type `a` implementing `MyOrd` must *already* have an `Eq` instance. Multiple constraints use tuple syntax `(Eq a, Show a) => ...`.
+- **Default methods:** Any method given a default body in `class` (possibly calling other methods in the same class) need not be rewritten in every `instance`.
+- *(Slide typo warning: Lecture 19 p.7 wrote `min, max :: a -> a -> Bool` in its `Ord` snippet; the true signature is `a -> a -> a`!)*
 
--- Infix operator alias in Data.Functor / Prelude:
--- (<$>) :: Functor f => (a -> b) -> f a -> f b
--- (<$>) = fmap
+**Implementing an `instance`:**
+```haskell
+class Pretty a where
+  pretty :: a -> String
+
+instance Pretty a => Pretty [a] where
+  pretty xs = ...   -- requires Pretty a so elements can be formatted
 ```
 
-Check kinds in GHCi using `:k`!
-- `Tree` has kind `* -> *` (valid `Functor` candidate).
-- `Either e` has kind `* -> *` (valid `Functor`—maps over `Right`, leaves `Left` untouched).
-- `Int` has kind `*` (cannot be a `Functor`).
+### Automatic `deriving` & Failure Rules
+`deriving (Show, Eq, Ord, Enum, Bounded, Read)` generates standard instances automatically:
+- **Constructor ordering in `Ord` & `Enum`:** Earlier constructors are smaller (`data Day = Mon | Tue | Wed` gives `Mon < Tue < Wed` and `succ Mon == Tue`).
+- **Deriving failure rule:** Every type stored inside every constructor must implement the derived class!
+  - `data Doc a = Doc String (a -> a) deriving Eq` **fails to compile** because function types `(a -> a)` have no `Eq` instance.
 
-```haskell
-data Tree a = Empty | Node a (Tree a) (Tree a) deriving (Show, Eq)
+### Red-Black Trees & Algebraic Constructor Design (`Lecture 20`)
+**Red-Black Tree Invariants:**
+1. Every node is `Red` or `Black`.
+2. Root is `Black`; all leaves are `Black`.
+3. A `Red` node has only `Black` children.
+4. Every path from any node to a leaf has the same number of `Black` nodes (`blackH`).
 
-instance Functor Tree where
-  fmap _ Empty        = Empty
-  fmap g (Node x l r) = Node (g x) (fmap g l) (fmap g r)
+**Design Progression (Exam Best Practice):**
+1. **Poor (`String` tag):** `data RBTree a = ...` storing `"Red"`/`"Black"` — compiler cannot catch `"Reed"` typos.
+2. **Opaque (`Bool` tag):** `True`/`False` allows pattern matching, but meaning is unclear.
+3. **Idiomatic (distinct constructors):**
+   ```haskell
+   data RBTree a = RBLeaf a | RedNode a (RBTree a) (RBTree a) | BlackNode a (RBTree a) (RBTree a)
 
--- Function Functor: ((->) r)
--- fmap f g = f . g
-```
+   blackH :: RBTree a -> Int
+   blackH (RBLeaf _)        = 0
+   blackH (RedNode _ l r)   = max (blackH l) (blackH r)
+   blackH (BlackNode _ l r) = 1 + max (blackH l) (blackH r)
+   ```
+   *(Slide typo warning: Lecture 20 p.21 wrote `blackH (Leaf _ _) = 0` with two wildcards; `Leaf` takes one field, so it must be `Leaf _`!)*
 
-### The Two Functor Laws (Exam Classic!)
-Every lawful `Functor` instance must satisfy:
-1. **Identity:** `fmap id == id`
-2. **Composition:** `fmap (g . h) == fmap g . fmap h`
+### Five Tree Variations (`Lecture 21`)
+| Variation | Haskell Definition | Where Values Live |
+|---|---|---|
+| Leaf-labelled | `data LTree a = LLeaf a \| LNode (LTree a) (LTree a)` | Leaves only |
+| Internal-labelled | `data Tree a = Empty \| Node a (Tree a) (Tree a)` *(or `ITree a = Leaf \| Node (ITree a) a (ITree a)`)* | Internal nodes only |
+| Mixed-labelled | `data DTree a b = DLeaf a \| DNode (DTree a b) b (DTree a b)` | `a` in leaves, `b` in internal nodes (e.g. `DTree Int Char` AST) |
+| Rose / Multi-way | `data MTree a = Node a [MTree a]` *(named `Rose a` in `Day07.hs`)* | Every node + list of children |
+| Multi-way mixed | `data RTree a b = RLeaf a \| RNode b [RTree a b]` | `a` in leaves, `b` in internal nodes |
 
-Why do the laws matter? They guarantee `fmap` **only transforms values** and never drops, duplicates, reorders, or alters the container shape!
-For example, a broken instance that sets `fmap g (Node x l r) = Node (g x) Empty Empty` typechecks, **but violates both Functor laws**.
-
-### Common Pitfalls
-- **Writing `instance Functor (Tree a)`:** Wrong! `Functor` takes the type constructor `Tree`, **not** `Tree a`.
-- **Two-parameter types:** For `data Pair a b = Pair a b` or `Either a b`, you must partially apply the first parameter: `instance Functor (Pair a) where fmap f (Pair x y) = Pair x (f y)`.
-- **Contravariant positions:** If `a` appears as an *input* to a stored function (e.g., `newtype Predicate a = Pred (a -> Bool)`), you cannot write a `Functor` instance for it!
+*(Slide typo warning: Lecture 21 pp.17–19 copied the `DTree` header `data MTree a b = Leaf a | Node ...` above `MTree` examples; the real rose tree definition is `data MTree a = Node a [MTree a]`.)*
 
 ### Key Tricks for Today's Practice
-- **Mechanical `fmap` recipe:** In any `data T a`, leave non-`a` constructors/fields unchanged (`Val n -> Val n`, `Err e -> Err e`), apply `f` directly to `a` fields (`Var x -> Var (f x)`), and apply `fmap f` recursively to sub-structures (`map (fmap f) cs` inside `Rose`).
-- **Breaking Functor laws on purpose:** Any `fmap` that reverses, drops, or duplicates elements in a wrapper type immediately breaks `fmap id == id` (and usually composition too).
-- **Peeling nested Functors:** Each `fmap` peels one layer (`* -> *`), so `(fmap . fmap) (+1)` reaches two layers deep (`Maybe [Int]` or `[Tree Int]`).
-- **Function Functor intuition:** Substitute `f = (->) r` into `fmap :: (a -> b) -> f a -> f b` to get `(a -> b) -> (r -> a) -> (r -> b)`—the exact type of `(.)`!
+- **Deep BST Trap (`isBST` in `Day07.hs`):** Never check only `x > val l && x < val r`! Consider `Node 5 (Node 3 Empty (Node 9 Empty Empty)) Empty`: `9 > 3` locally, yet `9 > 5` violates the BST invariant! Pass `(lo, hi :: Maybe a)` bounds down the recursion:
+  ```haskell
+  isBST :: Ord a => Tree a -> Bool
+  isBST = go Nothing Nothing
+    where
+      go _  _  Empty        = True
+      go lo hi (Node x l r) =
+        maybe True (< x) lo && maybe True (> x) hi
+        && go lo (Just x) l && go (Just x) hi r
+  ```
+- **Balanced `LTree` (`balance` & `balanced` in `Day07.hs`):** Split the list with `splitAt (length xs `div` 2) xs` so left and right leaf counts differ by at most `1`; check `abs (leaves l - leaves r) <= 1 && balanced l && balanced r`.
+- **Rose tree depth base case (`depthRose`):** `Rose _ []` has depth `1` (otherwise `maximum []` crashes on an empty child list!).
 
 ---
 
 ## 3. Practice Questions
 
-> **Starter File:** [Day09.hs](../practise/Day09.hs) | **Run Tests:** `./tests/run_day.sh 09`
+> **Starter File:** [Day07.hs](../practise/Day07.hs) | **Run Tests:** `./tests/run_day.sh 07` + Red-Black `blackH` & `DTree` AST drills.
 
-0. **Predict Before Running:**
-   - What is the kind (`:k` in GHCi) of `Tree`, `Result`, and `Result String`?
-   - Which Functor law does `fmap _ _ = Empty` violate on `Node 1 Empty Empty`?
+0. **Predict Before Running:** Predict the result or compiler/runtime error of:
+   - `data Bad a = Bad (a -> a) deriving Eq`
+   - `data Day = Mon | Tue | Wed deriving (Eq, Ord, Enum); Mon < Wed`
+   - `isBST (Node 5 (Node 3 Empty (Node 9 Empty Empty)) Empty)`
+   - `blackH (BlackNode 10 (RedNode 5 (RBLeaf 1) (RBLeaf 2)) (RBLeaf 20))`
+   - `depthRose (Rose 1 [Rose 2 [Rose 4 []]])`
    <details>
    <summary>Prediction Answers</summary>
 
-   - `Tree :: * -> *`, `Result :: * -> * -> *`, `Result String :: * -> *`.
-   - Violates **Identity** (`fmap id (Node 1 Empty Empty) == Empty /= Node 1 Empty Empty`) and also **Composition** in general.
+   - Compile error: `No instance for (Eq (a -> a))` (functions cannot derive `Eq`).
+   - `True` (constructor order `Mon < Tue < Wed`).
+   - `False` (`9` is in the left subtree of `5`!).
+   - `1` (`BlackNode` adds `1`, `RedNode` adds `0`, `RBLeaf` is `0`).
+   - `3`.
 
    </details>
 
-1. **Write `Functor` Instances:** Implement `Functor` from scratch (without `deriving Functor`) for:
-   - `data Box a = Box a`
-   - `data LTree a = LLeaf a | LNode (LTree a) (LTree a)`
-   - `data Expr a = Val Int | Var a | Add (Expr a) (Expr a)` (note: `fmap` renames variables!)
-   - `data Result e a = Err e | Ok a`
-   - `data Rose a = Rose a [Rose a]`
-2. **Verify Laws (Equational Proof + GHCi):**
-   - Prove both Functor laws by structural induction for `LTree`.
-   - Write an unlawful `Functor` instance for `[a]` (e.g., reversing or duplicating elements) and demonstrate in GHCi which Functor law fails.
-3. **Nested Functors:** Use `fmap . fmap` (or `(<$>)` twice) to apply `(+1)` inside `Maybe [Int]` and `[Tree Int]` without pattern matching.
-4. **Function Functor:** Trace `(fmap (*2) (+3)) 10` and explain why `fmap` on `(->) r` is function composition `(.)`.
-5. **Debug the Broken Code:** Fix both invalid `Functor` instance heads:
+1. **Custom Typeclasses ([Day07.hs](../practise/Day07.hs)):** Implement `Pretty` instances for `Bool`, `[a]` (requiring `Pretty a =>`), and `Tree a` (requiring `Pretty a =>`).
+2. **Binary Search Trees ([Day07.hs](../practise/Day07.hs)):** Implement `insertBST`, `elemBST`, and `isBST` (handling the deep-subtree bound check!).
+3. **Leaf-Labelled & Rose Trees ([Day07.hs](../practise/Day07.hs)):** Implement `leaves`, `balanced`, `balance :: [a] -> LTree a`, `countRose`, and `depthRose`.
+4. **Red-Black `blackH` & `DTree` AST Drills (Scratch File):**
+   - Define `RBTree a` with `RBLeaf a | RedNode ... | BlackNode ...` and write `blackH :: RBTree a -> Int`.
+   - Define `data DTree a b = DLeaf a | DNode (DTree a b) b (DTree a b)` and write `evalDTree :: DTree Int Char -> Int` supporting `'+'`, `'-'`, `'*'`.
+5. **Debug the Broken Code:** Fix all 3 slide-typo / logic bugs below:
    ```haskell
-   instance Functor (Box a) where
-     fmap f (Box x) = Box (f x)
+   class Eq a => BadOrd a where
+     minBad :: a -> a -> Bool
 
-   instance Functor Result where
-     fmap f (Ok x)  = Ok (f x)
-     fmap _ (Err e) = Err e
+   data RB a = Leaf a | Red a (RB a) (RB a) | Black a (RB a) (RB a)
+   blackHBad (Leaf _ _) = 0
+   blackHBad (Red _ l r) = max (blackHBad l) (blackHBad r)
+   blackHBad (Black _ l r) = 1 + max (blackHBad l) (blackHBad r)
+
+   data MTree a b = Leaf a | Node (MTree a b) b (MTree a b) -- intended to hold `Node "root" [Node "c1" []]`!
    ```
-   <details>
-   <summary>Debug Fix</summary>
-
-   - `Functor` requires kind `* -> *`: write `instance Functor Box` (not `Box a`) and `instance Functor (Result e)` (partially applied, not `Result`).
-
-   </details>
-
-- **Edge Cases to Test:** `fmap (+1) (Err "bad")` leaves `"bad"` untouched; `fmap (+1) (Val 3)` inside `Expr` leaves `Val 3` untouched; `(fmap . fmap) (+1) Nothing == Nothing`.
+- **Edge Cases to Test:** `isBST Empty`, `isBST` on the deep `Node 5 (Node 3 Empty (Node 9 ...)) Empty` trap, `leaves (LLeaf 1)`, `balance [1..5]`, `depthRose (Rose 1 [])`.
 
 <details>
 <summary>GHCi Verification Checks</summary>
 
 ```ghci
-> fmap (+1) (Add (Var "x") (Val 3))
--- wait: if Var holds Int, fmap (+1) (Add (Var 2) (Val 3)) == Add (Var 3) (Val 3)
-> (fmap . fmap) (+1) (Just [1, 2, 3])
-Just [2,3,4]
-> fmap (*2) (+3) 10
-26
+> let t = foldr insertBST Empty [4,2,6,1,3,5,7 :: Int]
+> elemBST 5 t
+True
+> isBST t
+True
+> isBST (Node 5 (Node 3 Empty (Node 9 Empty Empty)) Empty :: Tree Int)
+False
+> balanced (balance [1..7 :: Int])
+True
+> leaves (balance [1..5 :: Int])
+5
+> countRose (Rose (1 :: Int) [Rose 2 [], Rose 3 []])
+3
+> depthRose (Rose (1 :: Int) [Rose 2 [Rose 4 []]])
+3
+> evalDTree (DNode (DNode (DLeaf 3) '+' (DLeaf 4)) '*' (DLeaf 2))
+14
+```
+
+Run automated tests:
+```bash
+./tests/run_day.sh 07
+# Day07: ALL 11 PASSED
 ```
 
 </details>
@@ -129,87 +173,103 @@ Just [2,3,4]
 <details>
 <summary>Solutions</summary>
 
-1. **`Functor` Instances:**
-   ```haskell
-   data Box a = Box a deriving (Show, Eq)
-   instance Functor Box where
-     fmap f (Box x) = Box (f x)
-
-   data LTree a = LLeaf a | LNode (LTree a) (LTree a) deriving (Show, Eq)
-   instance Functor LTree where
-     fmap f (LLeaf x)   = LLeaf (f x)
-     fmap f (LNode l r) = LNode (fmap f l) (fmap f r)
-
-   data Expr a = Val Int | Var a | Add (Expr a) (Expr a) deriving (Show, Eq)
-   instance Functor Expr where
-     fmap _ (Val n)   = Val n
-     fmap f (Var x)   = Var (f x)
-     fmap f (Add l r) = Add (fmap f l) (fmap f r)
-
-   data Result e a = Err e | Ok a deriving (Show, Eq)
-   instance Functor (Result e) where
-     fmap _ (Err e) = Err e
-     fmap f (Ok x)  = Ok (f x)
-
-   data Rose a = Rose a [Rose a] deriving (Show, Eq)
-   instance Functor Rose where
-     fmap f (Rose x cs) = Rose (f x) (map (fmap f) cs)
-   ```
-2. **Verify Laws (Equational Proof + Unlawful Example):**
-   - **Law 1 (`fmap id t == t`) by structural induction on `t :: LTree a`:**
-     - *Base (`t = LLeaf x`):* `fmap id (LLeaf x) = LLeaf (id x) = LLeaf x` ✓
-     - *Inductive (`t = LNode l r`):* Assume `fmap id l == l` and `fmap id r == r`.
-       `fmap id (LNode l r) = LNode (fmap id l) (fmap id r) = LNode l r` ✓
-   - **Law 2 (`fmap (g . h) t == (fmap g . fmap h) t`) by induction on `t`:**
-     - *Base (`t = LLeaf x`):* `fmap (g . h) (LLeaf x) = LLeaf ((g . h) x) = LLeaf (g (h x)) = fmap g (LLeaf (h x)) = fmap g (fmap h (LLeaf x))` ✓
-     - *Inductive (`t = LNode l r`):* Assume IH for `l` and `r`:
-       `fmap (g . h) (LNode l r) = LNode (fmap (g . h) l) (fmap (g . h) r) = LNode (fmap g (fmap h l)) (fmap g (fmap h r)) = fmap g (LNode (fmap h l) (fmap h r)) = (fmap g . fmap h) (LNode l r)` ✓
-   - **Unlawful `[a]` wrapper:**
-     ```haskell
-     newtype BadList a = BadList [a] deriving (Show, Eq)
-     instance Functor BadList where
-       fmap f (BadList xs) = BadList (reverse (map f xs))
-     -- GHCi failure: fmap id (BadList [1,2,3]) == BadList [3,2,1] /= BadList [1,2,3]
-     ```
-3. **Nested Functors:**
-   ```haskell
-   incMaybeList :: Maybe [Int] -> Maybe [Int]
-   incMaybeList = (fmap . fmap) (+1)
-
-   incListTree :: [Tree Int] -> [Tree Int]
-   incListTree = (fmap . fmap) (+1)
-   ```
-4. **Function Functor Trace:**
-   ```text
-     (fmap (*2) (+3)) 10
-   = ((*2) . (+3)) 10
-   = (*2) ((+3) 10)
-   = (*2) 13
-   = 26
-   ```
-   For `((->) r)`, `fmap` has type `(a -> b) -> (r -> a) -> (r -> b)`, which lifts a post-processing function `(a -> b)` onto the output of `(r -> a)` via `(.)`.
-
-**Alternative Solutions (Direct Recursion without `map` or `fmap . fmap`):**
 ```haskell
-fmapRoseRec :: (a -> b) -> Rose a -> Rose b
-fmapRoseRec f (Rose x cs) = Rose (f x) (mapChildren cs)
-  where
-    mapChildren []     = []
-    mapChildren (r:rs) = fmapRoseRec f r : mapChildren rs
+-- Day07.hs
+module Day07 where
 
-incMaybeListRec :: Maybe [Int] -> Maybe [Int]
-incMaybeListRec Nothing   = Nothing
-incMaybeListRec (Just xs) = Just (incList xs)
-  where
-    incList []     = []
-    incList (y:ys) = (y + 1) : incList ys
+import Data.List (intercalate)
 
-incListTreeRec :: [Tree Int] -> [Tree Int]
-incListTreeRec []     = []
-incListTreeRec (t:ts) = mapTree (+1) t : incListTreeRec ts
+data Tree a  = Empty | Node a (Tree a) (Tree a) deriving (Show, Eq)
+data LTree a = LLeaf a | LNode (LTree a) (LTree a) deriving (Show, Eq)
+data Rose a  = Rose a [Rose a] deriving (Show, Eq)
+
+class Pretty a where
+  pretty :: a -> String
+
+instance Pretty Bool where
+  pretty True  = "True"
+  pretty False = "False"
+
+instance Pretty a => Pretty [a] where
+  pretty xs = "[" ++ intercalate ", " (map pretty xs) ++ "]"
+
+instance Pretty a => Pretty (Tree a) where
+  pretty Empty        = "."
+  pretty (Node x l r) = "(" ++ pretty l ++ " " ++ pretty x ++ " " ++ pretty r ++ ")"
+
+insertBST :: Ord a => a -> Tree a -> Tree a
+insertBST x Empty = Node x Empty Empty
+insertBST x (Node y l r)
+  | x < y     = Node y (insertBST x l) r
+  | x > y     = Node y l (insertBST x r)
+  | otherwise = Node y l r
+
+elemBST :: Ord a => a -> Tree a -> Bool
+elemBST _ Empty = False
+elemBST x (Node y l r)
+  | x == y    = True
+  | x < y     = elemBST x l
+  | otherwise = elemBST x r
+
+isBST :: Ord a => Tree a -> Bool
+isBST = go Nothing Nothing
   where
-    mapTree _ Empty        = Empty
-    mapTree g (Node x l r) = Node (g x) (mapTree g l) (mapTree g r)
+    go _  _  Empty = True
+    go lo hi (Node x l r) =
+      maybe True (< x) lo
+      && maybe True (> x) hi
+      && go lo (Just x) l
+      && go (Just x) hi r
+
+leaves :: LTree a -> Int
+leaves (LLeaf _)   = 1
+leaves (LNode l r) = leaves l + leaves r
+
+balanced :: LTree a -> Bool
+balanced (LLeaf _)   = True
+balanced (LNode l r) = abs (leaves l - leaves r) <= 1 && balanced l && balanced r
+
+balance :: [a] -> LTree a
+balance []  = error "balance: empty list"
+balance [x] = LLeaf x
+balance xs  = LNode (balance left) (balance right)
+  where
+    (left, right) = splitAt (length xs `div` 2) xs
+
+countRose :: Rose a -> Int
+countRose (Rose _ cs) = 1 + sum (map countRose cs)
+
+depthRose :: Rose a -> Int
+depthRose (Rose _ []) = 1
+depthRose (Rose _ cs) = 1 + maximum (map depthRose cs)
+```
+
+**Red-Black, `DTree` & Debug Fixes:**
+```haskell
+data RBTree a
+  = RBLeaf a
+  | RedNode a (RBTree a) (RBTree a)
+  | BlackNode a (RBTree a) (RBTree a)
+  deriving (Show, Eq)
+
+blackH :: RBTree a -> Int
+blackH (RBLeaf _)        = 0
+blackH (RedNode _ l r)   = max (blackH l) (blackH r)
+blackH (BlackNode _ l r) = 1 + max (blackH l) (blackH r)
+
+data DTree a b = DLeaf a | DNode (DTree a b) b (DTree a b) deriving (Show, Eq)
+
+evalDTree :: DTree Int Char -> Int
+evalDTree (DLeaf n)        = n
+evalDTree (DNode l '+' r)  = evalDTree l + evalDTree r
+evalDTree (DNode l '-' r)  = evalDTree l - evalDTree r
+evalDTree (DNode l '*' r)  = evalDTree l * evalDTree r
+evalDTree (DNode _ op _)   = error ("Unknown operator: " ++ [op])
+
+-- Debug fixes:
+-- 1. minFixed :: a -> a -> a
+-- 2. blackHFixed (Leaf _) = 0
+-- 3. data MTree a = Node a [MTree a]
 ```
 
 </details>

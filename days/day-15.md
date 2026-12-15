@@ -1,133 +1,174 @@
-[← Previous: Day 14](day-14.md) | [Index](../README.md) | [Next: Day 16 →](day-16.md)
+[← Day 14](day-14.md) | [Index](../README.md) | [Day 16 →](day-16.md)
 
-# Day 15 — Evaluation Strategies (CBV/CBN) & Laziness
+# Day 15 — Applicative Functors (`pure`, `(<*>)`, `(<$>)`, `ZipList`, `Maybe`, `[]`, `IO`)
 
-- **Phase:** 3 — Graphs, Proofs, Laziness & Lambda Calculus
-- **Syllabus:** Week 7 (Lectures 19–21, Lab 13–14)
-- **Topics:** Evaluation Strategies, Call by Value and Call by Name, Laziness
+- **Phase:** 3 — Graphs & Applicatives
+- **Syllabus:** Week 10 (`Haskell_Lecture_26.pdf`)
+- **Slides & PDFs:** [Haskell_Lecture_26.pdf](../slides/Week%2010%20Lectures/Haskell_Lecture_26.pdf)
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) (§5.4)
 - **Target Time:** 1.5–2 hours
 
 ---
 
 ## 1. Reading Material
 
-- **Course Notes:** Week 7 Lectures 19–21 (Evaluation Strategies, Call by Value and Call by Name, Laziness) & Lab 13–14.
+- **Course Notes:** [Haskell_Lecture_26.pdf](../slides/Week%2010%20Lectures/Haskell_Lecture_26.pdf) (*Applicative Functors*).
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md §5.4](../SYNTAX_AND_TECHNIQUES.md#54-applicative-controlapplicative-w10-l26).
 - **Supplementary Reading (Optional):**
-  - *Programming in Haskell* (Hutton): Ch. 15 (Lazy Evaluation).
+  - *Programming in Haskell* (Hutton, 2nd ed.): Ch. 12 (§12.2 Applicatives).
+  - *Learn You a Haskell*: Ch. 11 (*Functors, Applicative Functors and Monoids*).
 
 ---
 
 ## 2. How It Works
 
-### Redexes & Evaluation Orders
-A **redex** (reducible expression) is a function application that can be simplified via substitution. Given:
+### Why `Functor` Alone Is Not Enough
+`fmap` maps a plain function `(a -> b)` over a functor `f a`. If you map a 2-argument function like `(+)` or `(*)` over `Just 3`:
 ```haskell
-square x = x * x
+fmap (*) (Just 3)    -- :: Num a => Maybe (a -> a)   --> Just (3 *)
+fmap (*) [1, 2, 3]   -- :: Num a => [a -> a]        --> [(*1), (*2), (*3)]
 ```
-Compare how `square (1 + 2)` evaluates under each strategy:
+You now have a **function trapped inside a functor** (`f (a -> b)`). `fmap` has no way to apply `Just (3 *)` to `Just 5`!
 
-1. **Call by Value (CBV / Innermost / Strict / Applicative Order):**
-   Evaluate arguments *before* substituting into the function body:
-   `square (1 + 2)` $\rightarrow$ `square 3` $\rightarrow$ `3 * 3` $\rightarrow$ `9`.
-   - **Pro:** Argument evaluated only once.
-   - **Con:** Diverges if an *unused* argument diverges (e.g., `fst (1, loop)` loops forever!).
+### The `Applicative` Typeclass (`Control.Applicative`)
+```haskell
+import Control.Applicative
 
-2. **Call by Name (CBN / Outermost / Normal Order):**
-   Substitute arguments *unevaluated* into the function body first:
-   `square (1 + 2)` $\rightarrow$ `(1 + 2) * (1 + 2)` $\rightarrow$ `3 * (1 + 2)` $\rightarrow$ `3 * 3` $\rightarrow$ `9`.
-   - **Pro:** Terminates whenever *any* reduction order can terminate (`fst (1, loop)` $\rightarrow$ `1`).
-   - **Con:** Duplicated arguments (`x * x`) get evaluated multiple times!
+class Functor f => Applicative f where
+  pure  :: a -> f a
+  (<*>) :: f (a -> b) -> f a -> f b
 
-3. **Call by Need (Lazy Evaluation — Haskell's strategy):**
-   **CBN + Sharing:** The argument `(1 + 2)` is shared via a pointer/thunk. The first time it's demanded, `(1 + 2)` reduces to `3` and overwrites the thunk—so the second use sees `3` immediately!
-
-### Laziness in Practice: Infinite Structures & Modularity
-- Infinite lists are **potential** values generated on demand:
+(<$>) :: Functor f => (a -> b) -> f a -> f b
+f <$> x = fmap f x
+```
+- **Superclass constraint:** Every `Applicative` must already be a `Functor`.
+- **`pure`:** Wraps a plain value in the minimal/default context.
+- **`(<*>)` ("ap"):** Takes a wrapped function `f (a -> b)` and a wrapped value `f a`, returning `f b`. Left-associative, precedence `4` (same as `<$>`!).
+- **Applicative Style:** `f <$> x <*> y <*> z` applies a pure $n$-argument function `f` across $n$ wrapped arguments:
   ```haskell
-  ones :: [Int]
-  ones = 1 : ones
-
-  fibs :: [Integer]
-  fibs = 0 : 1 : zipWith (+) fibs (tail fibs)
-
-  primes :: [Int]
-  primes = sieve [2..]
-    where sieve (p:xs) = p : sieve [x | x <- xs, x `mod` p /= 0]
+  (+) <$> Just 3 <*> Just 5          -- Just 8
+  (++) <$> Just "john" <*> Just "ny" -- Just "johnny"
+  Just (+3) <*> Nothing              -- Nothing
+  Nothing <*> Just 5                 -- Nothing
   ```
-- **GHCi `:sprint`:** Inspects an expression *without* forcing evaluation (`_` indicates an unevaluated thunk). Note: polymorphic bindings (like `let xs = [1..5]`) may evaluate weirdly due to typeclass defaulting—give concrete types (`let xs = [1..5] :: [Int]`) when testing `:sprint`!
 
-### Common Pitfalls
-- **Space leaks with `foldl`:** `foldl (+) 0 [1..1000000]` builds a chain of 1,000,000 thunks before reducing. Use `Data.List.foldl'` when strict accumulation is needed.
-- **WHNF (Weak Head Normal Form):** Haskell evaluates only to the outermost constructor or lambda (`x : _`), not deep inside fields unless demanded.
+### Standard `Applicative` Instances (Lecture 26)
+1. **`Maybe` (short-circuiting optionality / form validation):**
+   ```haskell
+   data Form = Form
+     { age      :: Maybe Int
+     , income   :: Maybe Double
+     , expenses :: Maybe Double
+     } deriving Show
 
-### Key Tricks for Today's Practice
-- **Tracing CBV vs. CBN vs. Call-by-Need:**
-  - **CBV** evaluates every argument completely *before* substituting—if any argument diverges (`inf`), the whole call diverges even if the parameter is unused.
-  - **CBN** substitutes the raw expression text wherever the parameter appears, duplicating arithmetic (`(2 * 3) + (2 * 3)` = 2 multiplications!).
-  - **Call-by-Need** substitutes a *shared pointer* to `(2 * 3)`, evaluating it once (`6`) when first demanded and reusing `6` thereafter.
-- **Reading `:sprint` output:** `_` means an unevaluated thunk. `seq (head xs) ()` forces the outer list structure to WHNF (`(:)`), *and* forces the first element (`head xs`), leaving the rest of the tail as `_`.
-- **Stopping an infinite `iterate'` stream:** Pattern-match consecutive pairs `(a:b:rest)` in a helper `within eps` and return `b` once `abs (a - b) < eps`.
-- **Infinite trees & `cutTree`:** Build `infTree` corecursively (no base case!) and guard `cutTree` with `n <= 0 = Empty` so evaluation stops at depth `n`.
+   calculateSavings :: Form -> Maybe Double
+   calculateSavings form =
+     (\_ i e -> i - e) <$> age form <*> income form <*> expenses form
+   -- Returns Nothing if ANY field is Nothing!
+   ```
+2. **Lists `[]` (non-determinism / Cartesian product):**
+   ```haskell
+   instance Applicative [] where
+     pure x    = [x]
+     fs <*> xs = [f x | f <- fs, x <- xs]
+   ```
+   Every function in `fs` is applied to every value in `xs`:
+   ```haskell
+   (*) <$> [2, 5, 10] <*> [8, 10, 11]
+   -- [16,20,22,40,50,55,80,100,110]
+   ```
+3. **`IO` (sequential side-effectful execution):**
+   ```haskell
+   -- Runs first action to get a function, second action to get an argument:
+   (++) <$> getLine <*> getLine
+   (,)  <$> (putStr "Name: " >> getLine) <*> (putStr "Age: " >> (readLn :: IO Int))
+   ```
+4. **`ZipList` (pairwise zipping, from `Control.Applicative`):**
+   ```haskell
+   instance Applicative ZipList where
+     pure x = ZipList (repeat x)
+     ZipList fs <*> ZipList xs = ZipList (zipWith ($) fs xs)
+   ```
+   - `Control.Applicative.ZipList` has **no `Show` instance**—unwrap with `getZipList :: ZipList a -> [a]`.
+   - `pure x` uses `repeat x` (an infinite stream!) so zipping with any finite list does not truncate it:
+     ```haskell
+     getZipList $ (+) <$> ZipList [1,2,3] <*> ZipList [100,100..]  -- [101,102,103]
+     getZipList $ (,,) <$> ZipList "dog" <*> ZipList "cat" <*> ZipList "rat"
+     -- [('d','c','r'),('o','a','a'),('g','t','t')]
+     ```
+
+### Key Tricks & Pitfalls
+- **`Tree` `Applicative` Identity Law trap (`Day21.hs`):** If you implement `Applicative` for `data Tree a = Empty | Node a (Tree a) (Tree a)` with zip-style `(<*>)`, `pure x` **must** be an infinite tree (`let t = Node x t t in t`), NOT `Node x Empty Empty`! Otherwise `pure id <*> Node 1 (Node 2 Empty Empty) Empty` would truncate the left child and violate `pure id <*> v == v`!
+- **`Result e` vs `Val err` (`Day21.hs`):**
+  - `Result e a` (`Err e | Ok a`) short-circuits on the **first** error (`Err e1 <*> Err e2 == Err e1`).
+  - `Val err a` (`Invalid [err] | Valid a`) **accumulates** errors when both sides fail (`Invalid e1 <*> Invalid e2 == Invalid (e1 ++ e2)`).
+- **`(,,)` tuple constructor:** `(,)` builds pairs and `(,,)` builds 3-tuples, making `(,,) <$> x <*> y <*> z` a clean way to zip or combine three applicatives.
+- **Kind `* -> *` requirement:** Like `Functor`, `Applicative` expects a type constructor of kind `* -> *`, so `instance Applicative (Result e)` and `instance Applicative (Val err)` fix the error type parameter.
 
 ---
 
 ## 3. Practice Questions
 
-> **Starter File:** [Day15.hs](../practise/Day15.hs) | **Run Tests:** `./tests/run_day.sh 15`
+> **Starter File:** [Day21.hs](../practise/Day21.hs) | **Run Tests:** `./tests/run_day.sh 21` (**Direct Match**)
 
-0. **Predict Before Running:**
-   - What does `:sprint xs` print right after `let xs = map (*2) [1..5] :: [Int]`?
-   - Why does `take 0 infTree` / `cutTree 0 infTree` terminate even though `infTree` has no base case?
+0. **Predict Before Running:** Without opening GHCi, predict the output of:
+   - `[(*0), (+100), (^2)] <*> [1, 2, 3 :: Int]`
+   - `getZipList $ max <$> ZipList [1, 2, 3, 4, 5, 3] <*> ZipList [5, 3, 1, 2 :: Int]`
+   - `pure (+) <*> Just 3 <*> Nothing :: Maybe Int`
+   - `mySequenceA [Just 1, Nothing, Just 3 :: Maybe Int]`
    <details>
    <summary>Prediction Answers</summary>
 
-   - `xs = _` (completely unevaluated thunk).
-   - `cutTree 0 _` matches `n <= 0` *before* inspecting `infTree`, so `infTree` is never forced.
+   - `[0, 0, 0, 101, 102, 103, 1, 4, 9]` (Cartesian product: every function applied to `[1,2,3]`).
+   - `[5, 3, 3, 4]` (`zipWith max` truncates to shorter length 4).
+   - `Nothing` (short-circuits).
+   - `Nothing` (applicative `(:)` across `[Just 1, Nothing, Just 3]` hits `Nothing`).
 
    </details>
 
-1. **Reduction Traces:** Given `mult (x, y) = x * y` and `inf = 1 + inf`, trace step-by-step:
-   - `fst (1 + 2, inf)` under CBV vs CBN.
-   - `(\x -> x + x) (2 * 3)` under CBV, CBN, and Call by Need (counting total multiplications/additions in each!).
-2. **GHCi `:sprint` Lab:** In GHCi, run:
-   ```ghci
-   let xs = map (*2) [1..5] :: [Int]
-   :sprint xs
-   seq (head xs) ()
-   :sprint xs
-   take 3 xs
-   :sprint xs
-   ```
-   Observe what changes from `_` to concrete values at each step.
-3. **Infinite Data Coding:**
-   - Implement `iterate' :: (a -> a) -> a -> [a]`.
-   - Implement Newton's square root approximation `sqroot :: Double -> Double` using an infinite sequence of approximations `next a = (a + n/a) / 2` and stopping when `abs (a - b) < 1e-9`.
-   - Define an infinite binary tree `infTree :: Tree (Int, Int)` where root is `(0,0)` and node `(l, r)` has children `(l+1, r)` and `(l, r+1)`, plus `cutTree :: Int -> Tree a -> Tree a` to take the top `n` levels.
-4. **Debug the Broken Code:** Why does `cutBad` loop forever when given `infTree`?
+1. **Standard & Error-Accumulating Instances (`Day21.hs`):** Implement `Functor` and `Applicative` for:
+   - `Box a`
+   - `Result e a` (short-circuiting on first `Err`)
+   - `ZipList a` (pairwise zipping with `repeat` in `pure`)
+   - `Tree a` (infinite `pure` + structural zipping in `(<*>)`)
+   - `Val err a` (accumulating `[err]` with `(++)` when both sides are `Invalid`)
+2. **`mySequenceA` (`Day21.hs`):** Implement `mySequenceA :: Applicative f => [f a] -> f [a]` using `pure`, `(<$>)`, and `(<*>)` (without `Prelude.sequenceA`).
+3. **`Form` & `IO` Applicative Style (GHCi Drill):** Define Lecture 26's `Form` record and `calculateSavings :: Form -> Maybe Double`, plus a small `readPair :: IO (String, Int)` using `(<$>)`, `(<*>)`, `(>>)`, `getLine`, and `readLn`.
+4. **Debug the Broken Code:** Fix both issues in the snippet below:
    ```haskell
-   cutBad _ Empty        = Empty
-   cutBad 0 _            = Empty
-   cutBad n (Node x l r) = Node x (cutBad (n - 1) l) (cutBad (n - 1) r)
+   data Tree a = Empty | Node a (Tree a) (Tree a) deriving (Show, Eq)
+
+   instance Functor Tree where
+     fmap _ Empty        = Empty
+     fmap f (Node x l r) = Node (f x) (fmap f l) (fmap f r)
+
+   instance Applicative Tree where
+     pure x = Node x Empty Empty
+     Empty <*> _ = Empty
+     _ <*> Empty = Empty
+     Node f fl fr <*> Node x xl xr = Node (f x) (fl <*> xl) (fr <*> xr)
+
+   badZip = (+) <$> ZipList [1,2] <*> ZipList [10,20]
    ```
-   <details>
-   <summary>Debug Fix</summary>
-
-   - Pattern-matching `Empty` **first** forces `infTree` to WHNF even when `n == 0` (and negative `n` would also miss `0`). Always check `n <= 0` **first** (`cutTree n _ | n <= 0 = Empty`)!
-
-   </details>
-
-- **Edge Cases to Test:** `cutTree 0 infTree == Empty`, `cutTree (-1) infTree == Empty`, and `sqroot` on perfect squares (`9.0`) vs non-squares (`2.0`).
+- **Edge Cases to Test:** `Err "e1" <*> Err "e2"` (keeps `"e1"`); `Invalid ["a"] <*> Invalid ["b"]` (keeps `["a","b"]`); `mySequenceA [] :: Maybe [Int]` (`Just []`); `pure id <*> Node 1 (Node 2 Empty Empty) Empty == Node 1 (Node 2 Empty Empty) Empty`.
 
 <details>
 <summary>GHCi Verification Checks</summary>
 
 ```ghci
-> take 10 fibs
-[0,1,1,2,3,5,8,13,21,34]
-> take 8 primes
-[2,3,5,7,11,13,17,19]
-> sqroot 2
-1.414213562373095
+> :l practise/Day21.hs
+> (+) <$> Box (3 :: Int) <*> Box 4
+Box 7
+> (Err "e1" <*> Err "e2") :: Result String Int
+Err "e1"
+> Valid (,) <*> Invalid ["bad name"] <*> Invalid ["bad age"] :: Val String (String, String)
+Invalid ["bad name","bad age"]
+> pure id <*> Node (1 :: Int) (Node 2 Empty Empty) Empty
+Node 1 (Node 2 Empty Empty) Empty
+> mySequenceA [Just (1 :: Int), Just 2, Just 3]
+Just [1,2,3]
+> mySequenceA [Just (1 :: Int), Nothing, Just 3]
+Nothing
 ```
 
 </details>
@@ -135,51 +176,72 @@ Compare how `square (1 + 2)` evaluates under each strategy:
 <details>
 <summary>Solutions</summary>
 
-1. **Reduction Traces:**
-   - **`fst (1 + 2, inf)`:**
-     - *CBV:* Must evaluate `(1 + 2, inf)` first $\rightarrow$ evaluates `1 + 2` to `3` $\rightarrow$ evaluates `inf` $\rightarrow$ `1 + inf` $\rightarrow$ `1 + (1 + inf)` $\rightarrow$ **diverges (loops forever)**.
-     - *CBN:* `fst (1 + 2, inf)` $\rightarrow$ `1 + 2` $\rightarrow$ `3` (terminates; `inf` is never demanded!).
-   - **`(\x -> x + x) (2 * 3)`:**
-     - *CBV:* `(\x -> x + x) (2 * 3)` $\rightarrow$ `(\x -> x + x) 6` $\rightarrow$ `6 + 6` $\rightarrow$ `12` (**1 mult, 1 add**).
-     - *CBN:* `(\x -> x + x) (2 * 3)` $\rightarrow$ `(2 * 3) + (2 * 3)` $\rightarrow$ `6 + (2 * 3)` $\rightarrow$ `6 + 6` $\rightarrow$ `12` (**2 mults, 1 add**).
-     - *Call by Need:* `(\x -> x + x) t` (where `t = 2 * 3`) $\rightarrow$ `t + t` $\rightarrow$ demands left `t`, reduces `2 * 3` once to `6` and updates `t := 6` $\rightarrow$ `6 + 6` $\rightarrow$ `12` (**1 mult, 1 add**).
-2. **GHCi `:sprint` Lab:**
-   - After `let xs = map (*2) [1..5] :: [Int]`: `:sprint xs` prints `xs = _` (wholly unevaluated).
-   - After `seq (head xs) ()`: `xs` is forced to WHNF (`(:)`) and `head xs` is forced to `2`, so `:sprint xs` prints `xs = 2 : _`!
-   - After `take 3 xs` (printed in GHCi): elements 1–3 are demanded, so `:sprint xs` prints `xs = 2 : 4 : 6 : _` (elements 4 and 5 remain unevaluated inside `_`).
-3. **Infinite Data Coding:**
+1. **`Day21.hs` Instances:**
    ```haskell
-   iterate' :: (a -> a) -> a -> [a]
-   iterate' f x = x : iterate' f (f x)
+   instance Functor Box where
+     fmap f (Box x) = Box (f x)
+   instance Applicative Box where
+     pure = Box
+     Box f <*> Box x = Box (f x)
 
-   sqroot :: Double -> Double
-   sqroot n = within 1e-9 (iterate' (\a -> (a + n / a) / 2) 1.0)
-     where
-       within eps (a:b:rest)
-         | abs (a - b) < eps = b
-         | otherwise         = within eps (b : rest)
-       within _ _ = error "unreachable"
+   instance Functor (Result e) where
+     fmap _ (Err e) = Err e
+     fmap f (Ok x)  = Ok (f x)
+   instance Applicative (Result e) where
+     pure = Ok
+     Err e <*> _     = Err e
+     _     <*> Err e = Err e
+     Ok f  <*> Ok x  = Ok (f x)
 
-   data Tree a = Empty | Node a (Tree a) (Tree a) deriving (Show, Eq)
+   instance Functor ZipList where
+     fmap f (ZipList xs) = ZipList (map f xs)
+   instance Applicative ZipList where
+     pure x = ZipList (repeat x)
+     ZipList fs <*> ZipList xs = ZipList (zipWith ($) fs xs)
 
-   infTree :: Tree (Int, Int)
-   infTree = go (0, 0)
-     where go (l, r) = Node (l, r) (go (l + 1, r)) (go (l, r + 1))
+   instance Functor Tree where
+     fmap _ Empty        = Empty
+     fmap f (Node x l r) = Node (f x) (fmap f l) (fmap f r)
+   instance Applicative Tree where
+     pure x = let t = Node x t t in t
+     Empty        <*> _            = Empty
+     _            <*> Empty        = Empty
+     Node f fl fr <*> Node x xl xr = Node (f x) (fl <*> xl) (fr <*> xr)
 
-   cutTree :: Int -> Tree a -> Tree a
-   cutTree n _ | n <= 0 = Empty
-   cutTree _ Empty      = Empty
-   cutTree n (Node x l r) = Node x (cutTree (n - 1) l) (cutTree (n - 1) r)
+   instance Functor (Val err) where
+     fmap _ (Invalid es) = Invalid es
+     fmap f (Valid x)    = Valid (f x)
+   instance Applicative (Val err) where
+     pure = Valid
+     Invalid e1 <*> Invalid e2 = Invalid (e1 ++ e2)
+     Invalid e1 <*> _          = Invalid e1
+     _          <*> Invalid e2 = Invalid e2
+     Valid f    <*> Valid x    = Valid (f x)
    ```
+2. **`mySequenceA`:**
+   ```haskell
+   mySequenceA :: Applicative f => [f a] -> f [a]
+   mySequenceA []     = pure []
+   mySequenceA (x:xs) = (:) <$> x <*> mySequenceA xs
+   ```
+3. **`Form` & `IO` Applicative Style:**
+   ```haskell
+   data Form = Form
+     { age      :: Maybe Int
+     , income   :: Maybe Double
+     , expenses :: Maybe Double
+     } deriving Show
 
-**Alternative Solution (`sqroot` via Direct Tail Recursion, without `iterate'`):**
-```haskell
-sqrootRec :: Double -> Double
-sqrootRec n = go 1.0
-  where
-    go a =
-      let b = (a + n / a) / 2
-      in if abs (a - b) < 1e-9 then b else go b
-```
+   calculateSavings :: Form -> Maybe Double
+   calculateSavings form =
+     (\_ i e -> i - e) <$> age form <*> income form <*> expenses form
+
+   readPair :: IO (String, Int)
+   readPair = (,) <$> (putStr "Name: " >> getLine)
+                  <*> (putStr "Age: "  >> readLn)
+   ```
+4. **Debug Fixes:**
+   - Replace `pure x = Node x Empty Empty` with `pure x = let t = Node x t t in t` so `pure id <*> t == t` holds for trees of any depth.
+   - `Control.Applicative.ZipList` has no `Show` instance (and `ZipList` must be imported from `Control.Applicative`); wrap with `getZipList` to print: `getZipList $ (+) <$> ZipList [1,2] <*> ZipList [10,20]`.
 
 </details>

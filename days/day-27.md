@@ -1,141 +1,216 @@
-[← Previous: Day 26](day-26.md) | [Index](../README.md) | [Next: Day 28 →](day-28.md)
+[← Day 26](day-26.md) | [Index](../README.md) | [Day 28 →](day-28.md)
 
-# Day 27 — Weak-Spot Deep Repair
+# Day 27 — Weak-Spot Deep Repair (Graphs, Zippers, Induction & CEK Traces)
 
-- **Phase:** 5 — Integration, Timed Mocks & Polishing
-- **Syllabus:** Targeted remediation based on Mock Exam #1 (Days 01–26)
-- **Target Time:** 2 hours
+- **Phase:** 5 — Sample Paper Walkthroughs, Timed Mocks & Exam Polishing
+- **Syllabus:** Targeted Repair via [ERROR_LOG.md](../ERROR_LOG.md) & Weeks 8–12 High-Friction Topics
+- **Slides & PDFs:** [Haskell_Lecture_23.pdf](../slides/Week%208%20Lectures/Haskell_Lecture_23.pdf), [Haskell_Lecture_24.pdf](../slides/Week%209%20Lectures/Haskell_Lecture_24.pdf), [Haskell_Lecture_25.pdf](../slides/Week%2010%20Lectures/Haskell_Lecture_25.pdf), [Haskell_Lecture_27.pdf](../slides/Week%2011%20Lectures/Haskell_Lecture_27.pdf), [Haskell_Lecture_30.pdf](../slides/Week%2011%20Lectures/Haskell_Lecture_30.pdf), [CEK Machine Rules.pdf](../slides/Week%2012%20Lectures/CEK%20Machine%20Rules.pdf)
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) (§§7.3–9.3)
+- **Target Time:** 1.5–2 hours
 
 ---
 
 ## 1. Reading Material
 
-Re-read **only** the 2–3 daily guides and lecture labs corresponding to what tripped you up in [Mock Exam #1](day-26.md). Common high-impact targets:
-- **Zippers:** [Day 10](day-10.md)
-- **Inductive Graphs / Cyclic Graphs:** [Day 12](day-12.md)–[Day 13](day-13.md)
-- **Structural Induction:** [Day 14](day-14.md)
-- **Capture-Avoiding Substitution / Closures / CPS:** [Day 18](day-18.md)–[Day 19](day-19.md)
-- **Monadic Parsing / `State` Monad:** [Day 22](day-22.md)–[Day 23](day-23.md)
+- **Your Error Log:** Open [ERROR_LOG.md](../ERROR_LOG.md) first and identify the **top 2–3 slowest or lowest-scoring topics** from Checkpoints 1–3 and Mock Exam #1.
+- **Targeted Re-Reads (Pick Only What You Missed):**
+  - Zippers: [Haskell_Lecture_23.pdf](../slides/Week%208%20Lectures/Haskell_Lecture_23.pdf)
+  - Indexed & Cyclic Graphs: [Haskell_Lecture_24.pdf](../slides/Week%209%20Lectures/Haskell_Lecture_24.pdf)
+  - Inductive Graphs (FGL): [Haskell_Lecture_25.pdf](../slides/Week%2010%20Lectures/Haskell_Lecture_25.pdf), [Example Decomposing Graph using Inductive Approach.pdf](../slides/Week%2010%20Lectures/Example%20Decomposing%20Graph%20using%20Inductive%20Approach.pdf)
+  - Induction, Lambda Substitution & CEK Machine: [Haskell_Lecture_27.pdf](../slides/Week%2011%20Lectures/Haskell_Lecture_27.pdf), [Haskell_Lecture_30.pdf](../slides/Week%2011%20Lectures/Haskell_Lecture_30.pdf), [CEK Machine Rules.pdf](../slides/Week%2012%20Lectures/CEK%20Machine%20Rules.pdf)
 
 ---
 
-## 2. How It Works — Deliberate Repair Method
+## 2. How It Works
 
-Don't just re-read what went wrong—**rebuild the exact mechanism from scratch 2–3 times**:
-1. **Isolate the bottleneck:** Write down the *exact* step where you froze (e.g., *"I forgot how `Parser`'s `(<*>)` threads the remaining `String`"* or *"I mixed up `LeftCrumb` when going up"*).
-2. **Trace a tiny 2-node/2-token example on paper** before coding.
-3. **Code it twice from a blank file** until it compiles on the first or second try with `-Wall`.
+### Five Highest-Friction Exam Traps & How to Eliminate Them
+1. **Zipper `goUp` & `deleteSubtree`:**
+   - `LeftCrumb x r` means *"we went **left**, leaving parent `x` and right sibling `r` behind"* $\implies$ `goUp` rebuilds `Node x t r` (focus `t` on the **left**).
+   - `deleteSubtree` replaces the *current focus* with `Empty` and moves up one step (or returns `Nothing` if already at root `[]`!).
+2. **Inductive FGL `match v g` (Order-Independent Graph Decomposition):**
+   - Nodes in `c1 :& c2 :& GEmpty` can store edges referencing `v` in **later** contexts as well as earlier ones!
+   - When `v == n` matches a context `(inc, n, lbl, out) :& g`, `match` must **both** collect any incoming/outgoing edges touching `v` from `g` **and** strip all references to `v` out of `g` so recursive graph traversals (`hasPathInd`) never revisit `v` or follow stale edges.
+3. **Capture-Avoiding Lambda Substitution `subst x s term`:**
+   - Naive `subst` breaks on **shadowing** (`(\x -> x)[x := s]` must NOT substitute inside `Lam x ...`) and **variable capture** (`(\y -> x y)[x := y z]` must $\alpha$-rename `y` to a fresh name `y1` not free in `s` or `body`!).
+4. **`Data.Graph` / Cyclic `0..500` Edge Cases:**
+   - Remember `n < 500` excludes `500 -> 501`, and `0 -> 1 -> 0` cycles require `visited` tracking.
+5. **CEK Machine R1 vs R4 vs R5 Environment Switching:**
+   - **R1** switches to the closure's captured `E2` (lexical scope).
+   - **R4** switches to the frame's saved `E2` to evaluate the argument (**CBV**).
+   - **R5** extends the **closure's** `E2` (`update E2 x W`), **not** `E1`!
 
 ### Key Tricks for Today's Practice
-- **Track A (`deleteSubtree`):** Replace focus with `Empty`, then call `goUp (Empty, bs)`—note that at the root (`bs == []`), `goUp` would return `Nothing`, so decide/handle `bs == []` explicitly (`Just (Empty, [])`).
-- **Track B (`hasPathInd`):** Decompose `start` with `match start g`: if `Nothing`, return `False`; if `Just (_, _, _, out)` and `start == target`, return `True`; otherwise test `any (\u -> hasPathInd u target g') (map snd out)`. Because `g'` shrinks on every step, cycles terminate automatically!
-- **Track C (`subst` & `filterCPS`):** In `(λy. λz. x y z)[x := y z]`, *both* `y` and `z` are free in `y z`, so rename `y -> y1` and `z -> z1`! In `filterCPS`, pass `ys -> k (if p x then x : ys else ys)` to the recursive call.
-- **Track D (`pNest`):** Notice `NList` is mutually recursive with `pNest` via `sepBy pNest (token (char ','))` inside `[ ... ]`.
-- **Track E (Proofs):** For `foldr (:) ys xs == xs ++ ys`, induct on `xs`; for `reverse (xs ++ ys) == reverse ys ++ reverse xs`, induct on `xs` and use `[] ++ zs = zs` plus `(as ++ bs) ++ cs = as ++ (bs ++ cs)`.
+- **Verify `subst` on nested binders:** Always test `subst "x" (App (Var "y") (Var "z")) (Lam "y" (Lam "z" (App (App (Var "x") (Var "y")) (Var "z"))))` so you confirm *both* `y` and `z` rename to `y1`, `z1` cleanly.
+- **Verify `hasPathInd` on cycles:** Test both reachable paths (`1 -> 2 -> 3` and `3 -> 1 -> 2`) and unreachable targets (`1 -> 99`) to prove decomposition terminates on cycles.
 
 ---
 
-## 3. Practice Questions (Choose Your Weakest 3 Modules)
+## 3. Practice Questions
 
-> **Starter File:** [Day27.hs](../practise/Day27.hs) | **Run Tests:** `./tests/run_day.sh 27` | **Review Log:** [ERROR_LOG.md](../ERROR_LOG.md)
+> **Starter File:** [Day27.hs](../practise/Day27.hs) — complete **Tracks A–C only** and verify them directly in GHCi!
+>
+> [!IMPORTANT]
+> **Skip Track D (`Parser` / `pNest`) in `Day27.hs`:** `Parser` is out of scope for COMP2312 Weeks 1–12. Because `./tests/run_day.sh 27` checks `pNest`, test Tracks A–C directly in GHCi (`:l practise/Day27.hs`) using the verification checks below.
 
-### Repair Track A — Zippers & Trees
-- Write a `TreeZipper` that tracks **only** `goLeft`, `goRight`, `goUp`, plus `deleteSubtree :: Zipper a -> Maybe (Zipper a)` (replaces current focus with `Empty` and moves up if possible).
+0. **Predict Before Running:** Without running GHCi, predict:
+   - `deleteSubtree (Node 2 Empty Empty, [LeftCrumb 1 (Node 3 Empty Empty)])`
+   - In `cycGr = ([], 1, 'a', []) :& ([((), 1)], 2, 'b', []) :& ([((), 2)], 3, 'c', [((), 1)]) :& GEmpty`, what are the `inc` and `out` lists of `match 1 cycGr`?
+   - What does `subst "x" (Var "y") (Lam "x" (Var "x"))` return?
+   <details>
+   <summary>Prediction Answers</summary>
 
-### Repair Track B — Inductive Graphs & Cycles
-- Implement `hasPathInd :: Node -> Node -> Gr a b -> Bool` using `match` (no explicit `visited` list!) and verify it terminates on a cycle with no path.
+   - `Just (Node 1 Empty (Node 3 Empty Empty), [])`.
+   - `inc = [((), 3)]` (from node 3's `out`), `out = [((), 2)]` (from node 2's `inc`).
+   - `Lam "x" (Var "x")` (unchanged—inner `x` is bound!).
 
-### Repair Track C — Capture-Avoiding Substitution & CPS
-- Implement `subst` for `Term` and test the nested capture case `(λy. λz. x y z)[x := y z]`.
-- Rewrite `filter :: (a -> Bool) -> [a] -> [a]` in CPS (`filterCPS`).
+   </details>
 
-### Repair Track D — Monadic Parsing & `Alternative`
-- Write a `Parser` for nested JSON-like integer lists `[1, [2, 3], []]` into `data Nest = NInt Int | NList [Nest]`.
+1. **Track A — Zipper Repair ([Day27.hs](../practise/Day27.hs)):** Implement `goLeft`, `goRight`, `goUp`, and `deleteSubtree :: Zipper a -> Maybe (Zipper a)` (replaces current focus with `Empty` and moves up into parent; returns `Nothing` at root `[]`).
 
-### Repair Track E — Structural Induction
-- Prove `foldr (:) ys xs == xs ++ ys` and `reverse (xs ++ ys) == reverse ys ++ reverse xs`.
+2. **Track B — Inductive FGL Graph Repair ([Day27.hs](../practise/Day27.hs)):** Implement `match :: Node -> Gr a b -> (Maybe (Context a b), Gr a b)` (collecting edges from remaining contexts and stripping `v` completely) and `hasPathInd :: Node -> Node -> Gr a b -> Bool` using `match`.
 
-- **Edge Cases to Test:** Deleting the root in `deleteSubtree`, cycle with no path in `hasPathInd`, nested capture `(λy. λz. x y z)[x := y z]`, and empty nested list `"[]"`.
+3. **Track C — Capture-Avoiding Substitution & CPS ([Day27.hs](../practise/Day27.hs)):** Implement `subst :: Name -> Term -> Term -> Term` using `freeVars` and `freshName` (`base ++ "1"`, `"2"`, ...) plus `filterCPS :: (a -> Bool) -> [a] -> ([a] -> r) -> r`.
+
+4. **Targeted `ERROR_LOG.md` Re-Drill (Induction & CEK):**
+   - **Induction:** Prove by structural induction on `Tree a` (`Empty | Node a (Tree a) (Tree a)`) that `sumTree (fmap (+1) t) = sumTree t + sizeTree t`.
+   - **CEK Trace:** Re-trace `((\x -> \y -> x) (\z -> z)) (\w -> w)` if your Mock #1 CEK trace had any wrong rule or wrong environment; otherwise trace `((\x -> x) (\y -> y)) (\z -> z)`.
+
+5. **Debug the Error:** Fix the subtle bug in this broken `match` implementation (when matching a node at the head of `:&`):
+   ```haskell
+   badMatch :: Node -> Gr a b -> (Maybe (Context a b), Gr a b)
+   badMatch _ GEmpty = (Nothing, GEmpty)
+   badMatch v ((inc, n, lbl, out) :& g)
+     | v == n    = (Just (inc, n, lbl, out), g)  -- Bug! Leaves edges to/from v in g AND misses edges stored in g!
+     | otherwise =
+         let (res, g') = badMatch v g
+         in (res, (inc, n, lbl, out) :& g')
+   ```
+
+- **Edge Cases to Test:**
+  - `deleteSubtree (Node 1 Empty Empty, []) == Nothing`.
+  - `match 99 cycGr == (Nothing, cycGr)`.
+  - `hasPathInd 1 1 cycGr == True` and `hasPathInd 3 2 cycGr == True` (follows `3 -> 1 -> 2` across the cycle).
+  - `subst` on shadowing (`Lam "x" (Var "x")`) AND nested capture (`Lam "y" (Lam "z" (App (App (Var "x") (Var "y")) (Var "z")))`).
 
 <details>
-<summary>Repair Completion Check</summary>
+<summary>GHCi Verification Checks</summary>
 
-You are ready for Mock Exam #2 when you can write your chosen weak-spot modules from a blank file in under 15 minutes with zero `-Wall` warnings.
+```ghci
+:l practise/Day27.hs
+> deleteSubtree (Node (2 :: Int) Empty Empty, [LeftCrumb 1 Empty])
+Just (Node 1 Empty Empty,[])
+> let cycGr = ([], 1, 'a', []) :& ([((), 1)], 2, 'b', []) :& ([((), 2)], 3, 'c', [((), 1)]) :& GEmpty :: Gr Char ()
+> hasPathInd 1 3 cycGr
+True
+> hasPathInd 1 99 cycGr
+False
+> subst "x" (App (Var "y") (Var "z")) (Lam "y" (Lam "z" (App (App (Var "x") (Var "y")) (Var "z"))))
+Lam "y1" (Lam "z1" (App (App (App (Var "y") (Var "z")) (Var "y1")) (Var "z1")))
+> filterCPS even [1..6 :: Int] id
+[2,4,6]
+```
 
 </details>
 
 <details>
 <summary>Solutions</summary>
 
-### Repair Track A — Zippers & Trees
-```haskell
-deleteSubtree :: Zipper a -> Maybe (Zipper a)
-deleteSubtree (_, []) = Just (Empty, [])
-deleteSubtree (_, bs) = goUp (Empty, bs)
-```
+1. **Track A (`Zipper`):**
+   ```haskell
+   goLeft, goRight, goUp :: Zipper a -> Maybe (Zipper a)
+   goLeft  (Node x l r, cs) = Just (l, LeftCrumb x r : cs)
+   goLeft  (Empty, _)       = Nothing
+   goRight (Node x l r, cs) = Just (r, RightCrumb x l : cs)
+   goRight (Empty, _)       = Nothing
+   goUp    (t, LeftCrumb x r : cs)  = Just (Node x t r, cs)
+   goUp    (t, RightCrumb x l : cs) = Just (Node x l t, cs)
+   goUp    (_, [])                  = Nothing
 
-### Repair Track B — Inductive Graphs & Cycles
-```haskell
-hasPathInd :: Node -> Node -> Gr a b -> Bool
-hasPathInd start target g = case match start g of
-  (Nothing, _)              -> False
-  (Just (_, _, _, out), g') ->
-    start == target || any (\u -> hasPathInd u target g') (map snd out)
-```
+   deleteSubtree :: Zipper a -> Maybe (Zipper a)
+   deleteSubtree (_, LeftCrumb x r : cs)  = Just (Node x Empty r, cs)
+   deleteSubtree (_, RightCrumb x l : cs) = Just (Node x l Empty, cs)
+   deleteSubtree (_, [])                  = Nothing
+   ```
 
-### Repair Track C — Capture-Avoiding Substitution & CPS
-- **Substitution `(λy. λz. x y z)[x := y z]`:**
-  - `y` is free in `y z`, so rename `λy` to `λy1`.
-  - Inside `λz`, `z` is also free in `y z`, so rename `λz` to `λz1`.
-  - Result: `Lam "y1" (Lam "z1" (App (App (App (Var "y") (Var "z")) (Var "y1")) (Var "z1")))`.
-- **CPS `filterCPS`:**
-  ```haskell
-  filterCPS :: (a -> Bool) -> [a] -> ([a] -> r) -> r
-  filterCPS _ []     k = k []
-  filterCPS p (x:xs) k = filterCPS p xs (\ys -> k (if p x then x : ys else ys))
-  ```
+2. **Track B (`Gr` `match` & `hasPathInd`):**
+   ```haskell
+   match :: Node -> Gr a b -> (Maybe (Context a b), Gr a b)
+   match _ GEmpty = (Nothing, GEmpty)
+   match v ((inc, n, lbl, out) :& g)
+     | v == n =
+         let (extraInc, extraOut, g') = collectAndStrip v g
+             inc' = filter ((/= v) . snd) inc ++ extraInc
+             out' = filter ((/= v) . snd) out ++ extraOut
+         in (Just (inc', n, lbl, out'), g')
+     | otherwise =
+         case match v g of
+           (Nothing, g') -> (Nothing, (inc, n, lbl, out) :& g')
+           (Just (ci, cn, cl, co), g') ->
+             let fromOut = [(e, n) | (e, dst) <- out, dst == v]
+                 fromInc = [(e, n) | (e, src) <- inc, src == v]
+                 inc'    = filter ((/= v) . snd) inc
+                 out'    = filter ((/= v) . snd) out
+             in (Just (ci ++ fromOut, cn, cl, co ++ fromInc), (inc', n, lbl, out') :& g')
+     where
+       collectAndStrip _ GEmpty = ([], [], GEmpty)
+       collectAndStrip target ((i, m, l, o) :& rest) =
+         let (ei, eo, rest') = collectAndStrip target rest
+             fromO = [(e, m) | (e, dst) <- o, dst == target]
+             fromI = [(e, m) | (e, src) <- i, src == target]
+             i'    = filter ((/= target) . snd) i
+             o'    = filter ((/= target) . snd) o
+         in (fromO ++ ei, fromI ++ eo, (i', m, l, o') :& rest')
 
-### Repair Track D — Monadic Parsing & `Alternative`
-```haskell
-data Nest = NInt Int | NList [Nest] deriving (Show, Eq)
+   hasPathInd :: Node -> Node -> Gr a b -> Bool
+   hasPathInd start goal g = go [start] g
+     where
+       go [] _ = False
+       go (u:q) gr
+         | u == goal = True
+         | otherwise = case match u gr of
+             (Nothing, gr')             -> go q gr'
+             (Just (_, _, _, out), gr') -> go (q ++ map snd out) gr'
+   ```
 
-pNest :: Parser Nest
-pNest = (NInt <$> token nat)
-    <|> (NList <$> (token (char '[') *> sepBy pNest (token (char ',')) <* token (char ']')))
-```
+3. **Track C (`subst` & `filterCPS`):**
+   ```haskell
+   import Data.List (nub)
 
-### Repair Track E — Structural Induction
-1. **`foldr (:) ys xs == xs ++ ys`** (induction on `xs`):
-   - *Base (`xs = []`):* `foldr (:) ys [] = ys = [] ++ ys` ✓
-   - *Inductive (`xs = x:xs'`):* Assume `foldr (:) ys xs' == xs' ++ ys`.
-     ```text
-       foldr (:) ys (x:xs')
-     = x : foldr (:) ys xs'
-     = x : (xs' ++ ys)        -- IH
-     = (x:xs') ++ ys
-     ```
-2. **`reverse (xs ++ ys) == reverse ys ++ reverse xs`** (induction on `xs`, using `(++)` associativity and `zs ++ [] == zs`):
-   - *Base (`xs = []`):*
-     - LHS: `reverse ([] ++ ys) = reverse ys`
-     - RHS: `reverse ys ++ reverse [] = reverse ys ++ [] = reverse ys` ✓
-   - *Inductive (`xs = x:xs'`):* Assume `reverse (xs' ++ ys) == reverse ys ++ reverse xs'`.
-     ```text
-       reverse ((x:xs') ++ ys)
-     = reverse (x : (xs' ++ ys))
-     = reverse (xs' ++ ys) ++ [x]
-     = (reverse ys ++ reverse xs') ++ [x]   -- IH
-     = reverse ys ++ (reverse xs' ++ [x])   -- associativity of (++)
-     = reverse ys ++ reverse (x:xs')
-     ```
+   freeVars :: Term -> [Name]
+   freeVars (Var x)     = [x]
+   freeVars (Lam x t)   = filter (/= x) (freeVars t)
+   freeVars (App t1 t2) = nub (freeVars t1 ++ freeVars t2)
 
-**Alternative Solution (Track D `pNest` via Explicit Recursive Parser, without `sepBy`):**
-```haskell
-pNestRec :: Parser Nest
-pNestRec = (NInt <$> token nat)
-       <|> (NList <$> (symbol "[" *> pElems <* symbol "]"))
-  where
-    pElems = (do x <- pNestRec; xs <- pRest; return (x : xs)) <|> return []
-    pRest  = (do _ <- symbol ","; x <- pNestRec; xs <- pRest; return (x : xs)) <|> return []
-```
+   freshName :: [Name] -> Name -> Name
+   freshName avoid base =
+     head [cand | n <- [(1 :: Int)..], let cand = base ++ show n, cand `notElem` avoid]
+
+   subst :: Name -> Term -> Term -> Term
+   subst x s (Var y)
+     | y == x    = s
+     | otherwise = Var y
+   subst x s (App t1 t2) = App (subst x s t1) (subst x s t2)
+   subst x s (Lam y body)
+     | y == x = Lam y body
+     | y `elem` freeVars s =
+         let avoid = freeVars s ++ freeVars body ++ [x, y]
+             y'    = freshName avoid y
+             body' = subst y (Var y') body
+         in Lam y' (subst x s body')
+     | otherwise = Lam y (subst x s body)
+
+   filterCPS :: (a -> Bool) -> [a] -> ([a] -> r) -> r
+   filterCPS _ []     k = k []
+   filterCPS p (x:xs) k = filterCPS p xs (\ys -> if p x then k (x:ys) else k ys)
+   ```
+
+4. **Induction Proof & CEK Trace:**
+   - *Induction (`sumTree (fmap (+1) t) = sumTree t + sizeTree t`):*
+     - Base (`Empty`): `0 = 0 + 0`.
+     - Step (`Node x l r`): `sumTree (Node (x+1) (fmap (+1) l) (fmap (+1) r)) = (x + 1) + (sumTree l + sizeTree l) + (sumTree r + sizeTree r) = (x + sumTree l + sumTree r) + (1 + sizeTree l + sizeTree r) = sumTree (Node x l r) + sizeTree (Node x l r)`.
+   - *CEK (`((\x -> x) (\y -> y)) (\z -> z) | [] | []`):*
+     `R2` $\to$ `R2` $\to$ `R3` (`cl(\x->x,[])`) $\to$ `R4` $\to$ `R3` (`cl(\y->y,[])`) $\to$ `R5` (`x | [x->cl(\y->y,[])] | ([-] (\z->z) []):[]`) $\to$ `R1` (`\y->y | [] | ([-] (\z->z) []):[]`) $\to$ `R3` $\to$ `R4` $\to$ `R3` (`cl(\z->z,[])`) $\to$ `R5` (`y | [y->cl(\z->z,[])] | []`) $\to$ `R1` (`\z->z | [] | []`) $\to$ `R3` (`cl(\z->z,[]) | [] | []`).
+
+5. **Debug the Error:** `badMatch` missed both halves of graph decomposition: when `v == n`, it must collect edges touching `v` from `g` and strip `v` from `g`; in `otherwise`, it must move edges referencing `v` into `res` and strip `v` from `(inc, n, lbl, out)` (as implemented in Solution 2 above).
 
 </details>

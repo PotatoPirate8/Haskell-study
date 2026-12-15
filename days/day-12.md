@@ -1,130 +1,107 @@
-[← Previous: Day 11](day-11.md) | [Index](../README.md) | [Next: Day 13 →](day-13.md)
+[← Day 11](day-11.md) | [Index](../README.md) | [Day 13 →](day-13.md)
 
-# Day 12 — Graphs & Cyclic Graphs in Haskell
+# Day 12 — Checkpoint 1: Weeks 1–8 Integration Timed Drill
 
-- **Phase:** 3 — Graphs, Proofs, Laziness & Lambda Calculus
-- **Syllabus:** Week 6 (Lectures 16–18, Lab 11–12)
-- **Topics:** Graphs in Haskell, Cyclic Graphs
-- **Target Time:** 1.5–2 hours
+- **Phase:** 2 — Higher-Order Functions, ADTs, Typeclasses, Trees & Zippers
+- **Syllabus:** Weeks 1–8 Integration (`Lectures 1–23`, `Labs 1–4 & 6`)
+- **Slides & PDFs:** Week 1–8 Review ([Lec 13](../slides/Week%205%20Lectures/Haskell_Lecture_13.pdf)–[Lec 23](../slides/Week%208%20Lectures/Haskell_Lecture_23.pdf), [Lab 4](../slides/Week%204%20Lectures/Week_4_Lab_4.pdf), [Lab 6](../slides/Week%206%20Lectures/Week_6_Lab_6.pdf))
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) (§§1–7.3)
+- **Target Time:** 90 minutes (60 min timed coding + 30 min review & error logging)
 
 ---
 
 ## 1. Reading Material
 
-- **Course Notes:** Week 6 Lectures 16–18 (Graphs in Haskell, Cyclic Graphs) & Lab 11–12 (*Graphs, Equations and Evaluation*).
-- **Supplementary Reading (Optional):**
-  - Haskell Wiki: *Tying the Knot* (using laziness for cyclic data structures).
-  - *Algorithms: A Functional Programming Approach* (Fethi Rabhi & Guy Lapalme) — Graph representations chapter, if referenced in your course.
+- Review your notes and weak spots from [Day 01](day-01.md) through [Day 11](day-11.md).
+- Skim [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) §§1–7.3 before starting the timer, then **close all notes** for the 60-minute timed block.
 
 ---
 
-## 2. How It Works
+## 2. How It Works — Checkpoint Protocol
 
-### Graph Representations in Haskell
-Without mutable pointers, standard graph representations include:
-1. **Edge list:** `type Graph a = ([a], [(a, a)])` (vertices, edges)
-2. **Adjacency list:** `type AdjGraph a = [(a, [a])]`
-3. **Transition function:** `type FnGraph a = a -> [a]`
+Treat today as a realistic **closed-book 90-minute midterm simulation**:
+1. **Before starting:** Open GHCi with `:set -Wall` (or run `ghc -Wall -Werror -fno-code practise/Day11.hs`).
+2. **60-Minute Timed Coding:** Complete all 5 tasks in [Day11.hs](../practise/Day11.hs) without looking at previous solutions.
+3. **30-Minute Verification & Triage:** Run `./tests/run_day.sh 11`, inspect edge cases (`[]`, `Empty`, non-leaf stops, invalid Zipper paths), and log every mistake or slow spot in [ERROR_LOG.md](../ERROR_LOG.md).
 
-Example adjacency-list traversal with a `visited` list to avoid infinite loops on cycles:
-```haskell
-type Graph a = [(a, [a])]
-
-neighbors :: Eq a => a -> Graph a -> [a]
-neighbors v g = maybe [] id (lookup v g)
-
-dfs :: Eq a => Graph a -> a -> [a]
-dfs g start = reverse (go [] [start])
-  where
-    go visited [] = visited
-    go visited (v:vs)
-      | v `elem` visited = go visited vs
-      | otherwise        = go (v : visited) (neighbors v g ++ vs)
-```
-Note: Using `vs ++ neighbors v g` (a queue) instead of `neighbors v g ++ vs` (a stack) turns DFS into **BFS**!
-
-### Cyclic Graphs ("Tying the Knot")
-Because Haskell is **lazy**, a node value can refer directly to other nodes—even creating a cycle via mutually recursive `let`/`where` bindings:
-```haskell
-data CNode a = CNode a [CNode a]
-
--- A 3-node cycle: 1 -> 2 -> 3 -> 1
-cycleGraph :: CNode Int
-cycleGraph = n1
-  where
-    n1 = CNode 1 [n2]
-    n2 = CNode 2 [n3]
-    n3 = CNode 3 [n1]
-```
-**Crucial warning:** Never call `deriving (Show)` or naive `Eq` on a cyclic `CNode`—printing or comparing it structurally will loop forever unless you limit depth or track visited node IDs!
-
-### Common Pitfalls
-- **Infinite recursion on cyclic graphs:** Forgetting the `visited` set in `dfs`, `bfs`, or `hasPath` causes stack overflow / non-termination on any cycle.
-- **Calling `show` on a tied-the-knot cyclic structure:** In GHCi, typing `cycleGraph` prints forever (`Ctrl+C` to stop). Write a bounded printer `takeDepth :: Int -> CNode a -> ...` or node-ID-based traversal instead.
-
-### Key Tricks for Today's Practice
-- **Stack vs. Queue = DFS vs. BFS:** In the worklist loop, `neighbors v g ++ vs` explores depth-first; `vs ++ neighbors v g` explores breadth-first.
-- **Simple paths (`allPaths`):** Track `visited` *only along the current path* (not globally!), so shared nodes in diamonds (`A->B->D` and `A->C->D`) can be revisited on different branches.
-- **3-color cycle detection (`hasCycle`):** Maintain *two* sets: `visiting` (active recursion stack—a back-edge here is a cycle!) and `visited` (completely finished nodes—skip without flagging a cycle).
-- **Tying the knot safely:** Give each `CNode` a unique `Int` ID and check `nid `elem` seen` before recursing into `nexts`.
-- **Dijkstra on small graphs:** Keep a frontier of `(cost, reversedPath)` pairs, pick the minimum cost via `minimumBy (comparing fst)`, skip already-settled nodes, and push `(dist + w, nxt : path)`.
+### Key Tricks & Pitfalls
+- **`span (== x) xs` for `runs`:** `span` peels off the maximal prefix matching `== x` and returns `(prefix, rest)` in one pass—no accumulator or `reverse` needed.
+- **Sliding triples with `zip3`:** `zip3 xs (drop 1 xs) (drop 2 xs)` yields every adjacent triple `(a, b, c)` and safely evaluates to `[]` for lists of length $< 3$ (no partial `tail` crash!).
+- **Strict accumulator in `countWhereTR`:** Tail recursion avoids pending stack frames, and using `BangPatterns` (`!acc`) or `($!)` prevents building a heap chain of `+ 1` thunks.
+- **`partitionF` via `foldr`:** Use `foldr` with `([], [])`, prepending `x` to the first list when `p x` holds and to the second otherwise—preserves original element order.
+- **`Day11.hs` `foldExpr` Signature Quirk:** Look closely at line 20 of [practise/Day11.hs](../practise/Day11.hs):
+  ```haskell
+  foldExpr :: (Int -> b) -> (a -> b) -> (b -> b -> b) -> (b -> b -> b) -> Expr a -> b
+  ```
+  Notice the 4th parameter (`fNeg`) has type `(b -> b -> b)` instead of `(b -> b)` in the starter stub! Because we do not alter starter signatures, pass `go e` twice in `foldExpr` (`go (Neg e) = fNeg (go e) (go e)`) and pass `const` as `fNeg` in `countVars = foldExpr (const 0) (const 1) (+) const` (since `const r _ = r`).
+- **`hasPathSum` needs top-down state + leaf check:** `foldTree` merges bottom-up results, whereas `hasPathSum` passes `target - x` **downward** and must return `True` **only at a leaf** (`Node x Empty Empty` where `target == x`), NOT at an internal node that happens to have `Empty` on one side!
+- **`updateAtPath` on `Empty`:** Even if `goLeft`/`goRight` lands on `Empty`, `updateAtPath` must return `Nothing` because there is no node value at `Empty` to update! Check `case z of (Empty, _) -> Nothing` before calling `modify`.
 
 ---
 
 ## 3. Practice Questions
 
-> **Starter File:** [Day12.hs](../practise/Day12.hs) | **Run Tests:** `./tests/run_day.sh 12`
+> **Starter File:** [Day11.hs](../practise/Day11.hs) | **Run Tests:** `./tests/run_day.sh 11` (**Direct Match**) | **Log Errors:** [ERROR_LOG.md](../ERROR_LOG.md)
 
-0. **Predict Before Running:**
-   - Is `[('A',['B','C']), ('B',['D']), ('C',['D']), ('D',[])]` cyclic? Why or why not?
-   - What happens if you type `cycle4` directly into GHCi when `CNode` derives `Show`?
+0. **Predict Before Running:** Without opening GHCi, predict the result of:
+   - `runs ""` vs `runs "aaabbc"`
+   - `localMaxima [2, 9, 5, 6, 1]` vs `localMaxima [1, 2]`
+   - `treeToList (Node 1 (Node 2 Empty (Node 3 Empty Empty)) Empty)` (inorder!)
+   - `hasPathSum 3 (Node 1 (Node 2 Empty (Node 3 Empty Empty)) Empty)`
    <details>
    <summary>Prediction Answers</summary>
 
-   - No—it is a directed acyclic diamond (`D` is reached twice, not an ancestor on the active path).
-   - Infinite output until you hit `Ctrl+C`, because `CNode` references itself cyclically.
+   - `runs ""` $\rightarrow$ `[]`; `runs "aaabbc"` $\rightarrow$ `["aaa","bb","c"]`.
+   - `localMaxima [2, 9, 5, 6, 1]` $\rightarrow$ `[9, 6]`; `localMaxima [1, 2]` $\rightarrow$ `[]`.
+   - `[2, 3, 1]` (inorder of left subtree `Node 2 Empty (Node 3 ...)` is `[2, 3]`, then root `1`, then right `[]`).
+   - `False` (`Node 2 Empty (Node 3 Empty Empty)` is **not** a leaf because its right child is non-empty; the only root-to-leaf path has sum `1 + 2 + 3 = 6`).
 
    </details>
 
-1. **Adjacency Graph Operations:** Given `type Graph a = [(a, [a])]`:
-   - Write `bfs :: Eq a => Graph a -> a -> [a]`.
-   - Write `hasPath :: Eq a => Graph a -> a -> a -> Bool`.
-   - Write `allPaths :: Eq a => Graph a -> a -> a -> [[a]]` (all simple paths without repeating a vertex).
-   - Write `hasCycle :: Eq a => Graph a -> Bool` for a directed graph (careful: visiting an already-finished node in a DAG like `A->B, A->C, B->C` is **not** a cycle—distinguish `visiting` / active path vs `visited`!).
-2. **Tying the Knot:**
-   - Construct a doubly-linked circular ring or a 4-node directed cyclic graph using `data CNode a = CNode Int a [CNode a]` (with unique `Int` IDs).
-   - Write `collectIDs :: CNode a -> [(Int, a)]` using a `[Int]` visited list so it terminates cleanly on cycles!
-3. **Weighted Graph:** Extend `Graph` to `[(a, [(a, Int)])]` and write `shortestPath` (Dijkstra or Bellman-style relaxation on small graphs).
-4. **Debug the Broken Code:** Why does `hasCycleBad` return `True` on a cycle-free diamond DAG?
+1. **Task 1 — List Processing & `zip` (10 mins):** Implement `runs :: Eq a => [a] -> [[a]]` and `localMaxima :: Ord a => [a] -> [a]`.
+2. **Task 2 — Tail Recursion & `foldr` (10 mins):** Implement `countWhereTR :: (a -> Bool) -> [a] -> Int` (tail-recursive) and `partitionF :: (a -> Bool) -> [a] -> ([a], [a])` using `foldr` (no explicit recursion).
+3. **Task 3 — `Functor` & AST Fold (12 mins):** For `data Expr a = Lit Int | Var a | Add (Expr a) (Expr a) | Neg (Expr a)`, write `instance Functor Expr`, `foldExpr` (respecting the `Day11.hs` signature), and `countVars :: Expr a -> Int`.
+4. **Task 4 — Binary Tree Folds & Paths (14 mins):** For `data Tree a = Empty | Node a (Tree a) (Tree a)`, write `foldTree :: (a -> b -> b -> b) -> b -> Tree a -> b`, `treeToList :: Tree a -> [a]` (inorder via `foldTree`), and `hasPathSum :: Int -> Tree Int -> Bool`.
+5. **Task 5 — Tree Zipper Update (14 mins):** Implement `goLeft`, `goRight`, `goUp`, `modify`, `topMost`, and `updateAtPath :: [Char] -> (a -> a) -> Tree a -> Maybe (Tree a)` (`'L'` goes left, `'R'` goes right, fails with `Nothing` on invalid characters, missing nodes, or landing on `Empty`).
+6. **Debug the Broken Code:** Find and fix all 3 bugs in this checkpoint attempt:
    ```haskell
-   hasCycleBad g = go [] (map fst g)
+   hasPathSumBad :: Int -> Tree Int -> Bool
+   hasPathSumBad target Empty        = target == 0
+   hasPathSumBad target (Node x l r) =
+     hasPathSumBad (target - x) l || hasPathSumBad (target - x) r
+
+   updateAtBad :: [Char] -> (a -> a) -> Tree a -> Maybe (Tree a)
+   updateAtBad path f tree = fst . topMost . modify f <$> walk path (tree, [])
      where
-       go _ [] = False
-       go vis (v:vs)
-         | v `elem` vis = True
-         | otherwise    = go (v : vis) (neighbors v g ++ vs)
+       walk []       z = Just z
+       walk ('L':ds) z = goLeft z >>= walk ds
+       walk ('R':ds) z = goRight z >>= walk ds
+       walk _        _ = Nothing
    ```
-   <details>
-   <summary>Debug Fix</summary>
-
-   - `hasCycleBad` merges `visiting` (active DFS recursion stack) and `visited` (finished nodes) into one list, flagging shared diamond node `'D'` as a cycle. Track `visiting` and `visited` separately!
-
-   </details>
-
-- **Edge Cases to Test:** Diamond DAG (`hasCycle == False`), self-loop `('A', ['A'])` (`hasCycle == True`), unreachable target (`hasPath dag 'D' 'A' == False`), and disconnected nodes.
+- **Edge Cases to Test:** `runs ""`, `localMaxima [1,2]`, `countWhereTR (> 10) []`, `hasPathSum 0 Empty` (must be `False`!), `hasPathSum 3` on `Node 1 (Node 2 Empty (Node 3 Empty Empty)) Empty` (must be `False`!), and `updateAtPath "LL" (*10)` landing on `Empty` (must return `Nothing`!).
 
 <details>
 <summary>GHCi Verification Checks</summary>
 
 ```ghci
-> let g = [('A',['B','C']), ('B',['D']), ('C',['D']), ('D',[])]
-> hasCycle g
-False
-> let g2 = [('A',['B']), ('B',['C']), ('C',['A'])]
-> hasCycle g2
-True
-> allPaths g 'A' 'D'
-[['A','B','D'],['A','C','D']]
+> :l practise/Day11.hs
+> runs "aaabbc"
+["aaa","bb","c"]
+> localMaxima [2,9,5,6,1]
+[9,6]
+> partitionF even [1..6]
+([2,4,6],[1,3,5])
+> fmap (++ "!") (Add (Var "x") (Lit 1))
+Add (Var "x!") (Lit 1)
+> let t = Node (1 :: Int) (Node 2 Empty (Node 3 Empty Empty)) Empty
+> treeToList t
+[2,3,1]
+> (hasPathSum 6 t, hasPathSum 3 t)
+(True,False)
+> updateAtPath "LR" (*10) t
+Just (Node 1 (Node 2 Empty (Node 30 Empty Empty)) Empty)
+> updateAtPath "LL" (*10) t
+Nothing
 ```
 
 </details>
@@ -132,139 +109,100 @@ True
 <details>
 <summary>Solutions</summary>
 
-1. **Adjacency Graph Operations:**
+1. **Task 1:**
    ```haskell
-   type Graph a = [(a, [a])]
+   runs :: Eq a => [a] -> [[a]]
+   runs []     = []
+   runs (x:xs) = (x : ys) : runs zs
+     where (ys, zs) = span (== x) xs
 
-   neighbors :: Eq a => a -> Graph a -> [a]
-   neighbors v g = maybe [] id (lookup v g)
-
-   bfs :: Eq a => Graph a -> a -> [a]
-   bfs g start = reverse (go [] [start])
-     where
-       go visited [] = visited
-       go visited (v:vs)
-         | v `elem` visited = go visited vs
-         | otherwise        = go (v : visited) (vs ++ neighbors v g)
-
-   hasPath :: Eq a => Graph a -> a -> a -> Bool
-   hasPath g start target = target `elem` bfs g start
-
-   allPaths :: Eq a => Graph a -> a -> a -> [[a]]
-   allPaths g start target = go [start] start
-     where
-       go visited curr
-         | curr == target = [[curr]]
-         | otherwise      =
-             [ curr : path
-             | nxt <- neighbors curr g
-             , nxt `notElem` visited
-             , path <- go (nxt : visited) nxt
-             ]
-
-   hasCycle :: Eq a => Graph a -> Bool
-   hasCycle g = any (\v -> fst (dfsCycle [] [] v)) (map fst g)
-     where
-       dfsCycle visiting visited v
-         | v `elem` visiting = (True, visited)
-         | v `elem` visited  = (False, visited)
-         | otherwise         =
-             let visiting' = v : visiting
-                 step (found, vis) u
-                   | found     = (True, vis)
-                   | otherwise = dfsCycle visiting' vis u
-                 (foundCycle, visAfter) = foldl step (False, visited) (neighbors v g)
-             in (foundCycle, v : visAfter)
+   localMaxima :: Ord a => [a] -> [a]
+   localMaxima xs = [b | (a, b, c) <- zip3 xs (drop 1 xs) (drop 2 xs), b > a && b > c]
    ```
-2. **Tying the Knot:**
+2. **Task 2:**
    ```haskell
-   data CNode a = CNode Int a [CNode a]
+   {-# LANGUAGE BangPatterns #-}
 
-   cycle4 :: CNode String
-   cycle4 = n1
+   countWhereTR :: (a -> Bool) -> [a] -> Int
+   countWhereTR p = go 0
      where
-       n1 = CNode 1 "A" [n2]
-       n2 = CNode 2 "B" [n3]
-       n3 = CNode 3 "C" [n4]
-       n4 = CNode 4 "D" [n1]
+       go !acc []     = acc
+       go !acc (x:xs) = go (if p x then acc + 1 else acc) xs
 
-   collectIDs :: CNode a -> [(Int, a)]
-   collectIDs root = reverse (snd (go [] [] root))
-     where
-       go seen acc (CNode nid val nexts)
-         | nid `elem` seen = (seen, acc)
-         | otherwise       = foldl (\(s, a) c -> go s a c) (nid : seen, (nid, val) : acc) nexts
+   partitionF :: (a -> Bool) -> [a] -> ([a], [a])
+   partitionF p = foldr (\x (ts, fs) -> if p x then (x:ts, fs) else (ts, x:fs)) ([], [])
    ```
-3. **Weighted Graph (`shortestPath`):**
+3. **Task 3:**
    ```haskell
-   import Data.List (minimumBy)
-   import Data.Ord (comparing)
+   instance Functor Expr where
+     fmap _ (Lit n)   = Lit n
+     fmap f (Var x)   = Var (f x)
+     fmap f (Add l r) = Add (fmap f l) (fmap f r)
+     fmap f (Neg e)   = Neg (fmap f e)
 
-   type WGraph a = [(a, [(a, Int)])]
-
-   shortestPath :: Eq a => WGraph a -> a -> a -> Maybe (Int, [a])
-   shortestPath g start target = dijkstra [] [(0, [start])]
+   foldExpr :: (Int -> b) -> (a -> b) -> (b -> b -> b) -> (b -> b -> b) -> Expr a -> b
+   foldExpr fLit fVar fAdd fNeg = go
      where
-       wNeighbors v = maybe [] id (lookup v g)
-       dijkstra _ [] = Nothing
-       dijkstra visited frontier =
-         let best@(dist, path) = minimumBy (comparing fst) frontier
-             curr = head path
-             rest = filter (/= best) frontier
-         in if curr == target
-              then Just (dist, reverse path)
-              else if curr `elem` visited
-                then dijkstra visited rest
-                else let nexts = [ (dist + w, nxt : path)
-                                 | (nxt, w) <- wNeighbors curr
-                                 , nxt `notElem` visited
-                                 ]
-                     in dijkstra (curr : visited) (nexts ++ rest)
+       go (Lit n)   = fLit n
+       go (Var x)   = fVar x
+       go (Add l r) = fAdd (go l) (go r)
+       go (Neg e)   = fNeg (go e) (go e)
+
+   countVars :: Expr a -> Int
+   countVars = foldExpr (const 0) (const 1) (+) const
    ```
+4. **Task 4:**
+   ```haskell
+   foldTree :: (a -> b -> b -> b) -> b -> Tree a -> b
+   foldTree _ v Empty        = v
+   foldTree f v (Node x l r) = f x (foldTree f v l) (foldTree f v r)
 
-**Alternative Solutions (Explicit Recursive Helpers, without `lookup`/`reverse`/`foldl`/`any`/`elem`):**
-```haskell
-elemRec :: Eq a => a -> [a] -> Bool
-elemRec _ []     = False
-elemRec x (y:ys) = x == y || elemRec x ys
+   treeToList :: Tree a -> [a]
+   treeToList = foldTree (\x l r -> l ++ [x] ++ r) []
 
-revRec :: [a] -> [a]
-revRec = go []
-  where
-    go acc []     = acc
-    go acc (x:xs) = go (x:acc) xs
+   hasPathSum :: Int -> Tree Int -> Bool
+   hasPathSum _ Empty                     = False
+   hasPathSum target (Node x Empty Empty) = target == x
+   hasPathSum target (Node x l r)         =
+     hasPathSum (target - x) l || hasPathSum (target - x) r
+   ```
+5. **Task 5:**
+   ```haskell
+   goLeft :: Zipper a -> Maybe (Zipper a)
+   goLeft (Empty, _)       = Nothing
+   goLeft (Node x l r, bs) = Just (l, LeftCrumb x r : bs)
 
-lookupAdj :: Eq a => a -> Graph a -> [a]
-lookupAdj _ [] = []
-lookupAdj v ((u, ns):rest)
-  | v == u    = ns
-  | otherwise = lookupAdj v rest
+   goRight :: Zipper a -> Maybe (Zipper a)
+   goRight (Empty, _)       = Nothing
+   goRight (Node x l r, bs) = Just (r, RightCrumb x l : bs)
 
-bfsRec :: Eq a => Graph a -> a -> [a]
-bfsRec g start = revRec (go [] [start])
-  where
-    go visited [] = visited
-    go visited (v:vs)
-      | elemRec v visited = go visited vs
-      | otherwise         = go (v : visited) (vs ++ lookupAdj v g)
+   goUp :: Zipper a -> Maybe (Zipper a)
+   goUp (_, [])                  = Nothing
+   goUp (t, LeftCrumb x r : bs)  = Just (Node x t r, bs)
+   goUp (t, RightCrumb x l : bs) = Just (Node x l t, bs)
 
-hasCycleRec :: Eq a => Graph a -> Bool
-hasCycleRec = checkRoots
-  where
-    checkRoots []            = False
-    checkRoots ((v, _):rest) = fst (visit [] [] v) || checkRoots rest
+   modify :: (a -> a) -> Zipper a -> Zipper a
+   modify _ (Empty, bs)      = (Empty, bs)
+   modify f (Node x l r, bs) = (Node (f x) l r, bs)
 
-    visit visiting visited v
-      | elemRec v visiting = (True, visited)
-      | elemRec v visited  = (False, visited)
-      | otherwise          =
-          let (found, vis') = visitList (v : visiting) visited (lookupAdj v g)
-          in (found, v : vis')
+   topMost :: Zipper a -> Zipper a
+   topMost z@(_, []) = z
+   topMost z         = maybe z topMost (goUp z)
 
-    visitList _ vis [] = (False, vis)
-    visitList visiting vis (u:us) =
-      let (found, vis') = visit visiting vis u
-      in if found then (True, vis') else visitList visiting vis' us
-```
+   updateAtPath :: [Char] -> (a -> a) -> Tree a -> Maybe (Tree a)
+   updateAtPath path f tree = do
+     z <- walk path (tree, [])
+     case z of
+       (Empty, _) -> Nothing
+       _          -> Just (fst (topMost (modify f z)))
+     where
+       walk []       z = Just z
+       walk ('L':ds) z = goLeft z >>= walk ds
+       walk ('R':ds) z = goRight z >>= walk ds
+       walk _        _ = Nothing
+   ```
+6. **Debug Fixes:**
+   - `hasPathSumBad` treats `Empty` as a valid root-to-leaf termination (`target == 0`), which fails for `hasPathSum 0 Empty` AND lets a non-leaf node `Node 2 Empty (Node 3 Empty Empty)` match `Empty` on its left side! Fix by checking `Empty -> False` and matching `Node x Empty Empty` explicitly.
+   - `updateAtBad` returns `Just tree` unchanged when `walk` stops on `(Empty, bs)` instead of `Nothing`. Fix by rejecting `(Empty, _)` after `walk`.
 
 </details>

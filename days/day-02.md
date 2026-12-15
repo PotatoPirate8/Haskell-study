@@ -1,140 +1,139 @@
-[← Previous: Day 01](day-01.md) | [Index](../README.md) | [Next: Day 03 →](day-03.md)
+[← Day 01](day-01.md) | [Index](../README.md) | [Day 03 →](day-03.md)
 
-# Day 02 — Operators, Polymorphism, Pattern Matching & Functions
+# Day 02 — Static Types, Lists, Ranges & Tuples
 
-- **Phase:** 1 — Core Foundations & Fluency
-- **Syllabus:** Week 2 (Lectures 4–6, Lab 3–4)
-- **Topics:** Types of Operators, Polymorphism and Classes, Defining Functions, Pattern Matching, Functions as Values
+- **Phase:** 1 — Core Foundations, Recursion, Pattern Matching & Typeclasses
+- **Syllabus:** Week 2 (Lectures 4–5, Lab 2 + Solution, Practice Sheet 3)
+- **Slides & PDFs:** [Haskell_Lecture_4.pdf](../slides/Week%202%20Lectures/Haskell_Lecture_4.pdf), [Haskell_Lecture_5.pdf](../slides/Week%202%20Lectures/Haskell_Lecture_5.pdf), [Basic_Practice_Exercise_Sheet_3.pdf](../slides/Week%202%20Lectures/Basic_Practice_Exercise_Sheet_3.pdf), [Week_2_Lab_2.pdf](../slides/Week%202%20Lectures/Week_2_Lab_2.pdf), [Week_2_Lab_2_Solution.pdf](../slides/Week%202%20Lectures/Week_2_Lab_2_Solution.pdf)
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) (§§2.4, 4.1, 6.1)
 - **Target Time:** 1.5–2 hours
 
 ---
 
 ## 1. Reading Material
 
-- **Course Notes:** Week 2 Lectures 4–6 & Lab 3–4 (*Defining Functions*).
+- **Course Slides & Labs:**
+  - [Haskell_Lecture_4.pdf](../slides/Week%202%20Lectures/Haskell_Lecture_4.pdf) — Static typing, Hindley–Milner type inference, `Int` vs `Integer`, `Float` vs `Double`, `()`, type variables `[a] -> a`.
+  - [Haskell_Lecture_5.pdf](../slides/Week%202%20Lectures/Haskell_Lecture_5.pdf) — `let` in GHCi, lists, `(:)` vs `(++)`, lexicographical list comparison, list functions, infinite lists, Texas ranges.
+  - [Basic_Practice_Exercise_Sheet_3.pdf](../slides/Week%202%20Lectures/Basic_Practice_Exercise_Sheet_3.pdf) — Cons desugaring, `O(1)` vs `O(n)`, boundary cases, range traps.
+  - [Week_2_Lab_2.pdf](../slides/Week%202%20Lectures/Week_2_Lab_2.pdf) & [Week_2_Lab_2_Solution.pdf](../slides/Week%202%20Lectures/Week_2_Lab_2_Solution.pdf) — Safe indexing with `Maybe` (`safeFourth`), laziness, ranges.
 - **Supplementary Reading (Optional):**
-  - *Programming in Haskell* (Hutton): Ch. 3 (Types and Classes, §§3.5–3.9) & Ch. 4 (Defining Functions).
-  - *Learn You a Haskell*: Ch. 3 (*Syntax in Functions*).
+  - *Programming in Haskell* (Hutton, 2nd ed.): Ch. 3 (§§3.5–3.7).
+  - *Learn You a Haskell for Great Good!* (LYAH): Ch. 1 (*An Intro to Lists*, *Texas Ranges*, *Tuples*) & Ch. 2 (*Types and Typeclasses*).
 
 ---
 
 ## 2. How It Works
 
-### Operators, Sections & Fixity
-Any two-argument function can be used infix with backticks (``5 `mod` 2``), and any infix operator can be used prefix in parentheses (`(+) 3 4`).
-- **Operator sections** partially apply an operator:
-  - `(+ 1)` is `\x -> x + 1`
-  - `(1 /)` is `\x -> 1 / x`
-  - `(/ 2)` is `\x -> x / 2` (note argument order!)
+### Static Types, Type Inference & Type Variables
+- **Static Typing:** Every expression has a fixed type checked at compile time—no runtime type errors if it compiles.
+- **Hindley–Milner Type Inference:** GHC automatically infers the most general type for an expression (inspect via `:t expr`), though explicit signatures on top-level functions remain best practice.
+- **Unit Type `()`:** Has a single value `()`. Tuple types depend on both arity and element types, so `(Int, Char)` and `(Int, Char, Bool)` are completely different types.
+- **Type Variables (Parametric Polymorphism):** Lowercase letters like `a` stand for *any* type:
+  - `head :: [a] -> a`
+  - `[] :: [a]` (polymorphic empty list)
+  - Note on Lab 2 Solution typo: the PDF writes `(1, 'a', True) :: (Num a, Char, Bool)`, which is invalid syntax; the true GHCi type uses a constraint arrow: `Num a => (a, Char, Bool)`.
 
-### Parametric Polymorphism vs. Typeclasses (Ad-hoc Polymorphism)
-- **Parametric polymorphism:** Works uniformly for *any* type `a`:
-  ```haskell
-  id :: a -> a
-  fst :: (a, b) -> a
-  ```
-- **Typeclass constraints (ad-hoc polymorphism):** Works for any type `a` that implements a specific interface (`Eq`, `Ord`, `Num`, `Show`, `Read`):
-  ```haskell
-  elem :: Eq a => a -> [a] -> Bool
-  sort :: Ord a => [a] -> [a]
-  ```
-  Notice that `Eq a =>` appears before the function arrows.
+### Lists: Structure, Cons `(:)` vs Append `(++)`, & Comparison
+Lists in Haskell are **homogeneous, immutable, singly linked, and lazy**.
+- **Cons sugar:** `[1, 2, 3, 4]` is syntactic sugar for `1 : 2 : 3 : 4 : []` (`(:)` is right-associative, precedence 5).
+- **`(:)` vs `(++)`:**
+  - `x : xs` prepends one element to the front in **$O(1)$** time.
+  - `xs ++ ys` concatenates two lists in **$O(n)$** time (where $n = \text{length}\; xs$), because it must traverse and rebuild the left spine `xs`. Both sides of `(++)` must be lists (`[1, 2, 3] ++ [4]`, never `[1, 2, 3] ++ 4`).
+- **Nested empty lists:**
+  - `[]` (0 elements), `[[]]` (1 empty list), `[[], []]` (2 empty lists), `[[[]], [[], []]]` (nested). Sublists may differ in length, but all inner elements must share the same type.
+- **Lexicographical Comparison:** `<`, `<=`, `>`, `>=`, `==` compare lists element-by-element from left to right:
+  - `[3, 2, 1] > [2, 10, 100]` $\rightarrow$ `True` (because `3 > 2` at the head).
+  - `[7, 5, 2] > [7, 5]` $\rightarrow$ `True` (matching prefix: longer list wins).
 
-### Defining Functions & Pattern Matching
-Haskell tries equations **top to bottom** and stops at the first match:
+### Essential List Functions & Infinite Lists
+- **Partial destructors (throw runtime exceptions on `[]` or out-of-bounds):**
+  - `head` (first), `tail` (all but first), `last` (last), `init` (all but last), `(!!)` (0-based index: `"Steve Buscemi" !! 6 == 'B'`), `maximum`, `minimum`.
+- **Safe inspection & slicing:**
+  - `null` (`True` iff `[]`), `length`, `take n xs`, `drop n xs`, `reverse`, `sum`, `product`, ``x `elem` xs``.
+  - `take 0 xs == []`; `take 100 [1, 2] == [1, 2]`; `drop 100 [1, 2] == []`.
+- **Infinite lists & Laziness:**
+  - `cycle xs` repeats `xs` forever; `repeat x` repeats `x` forever; `replicate n x` creates a *finite* list of `n` copies.
+  - Laziness evaluates only what is demanded: `take 5 (cycle "AB")` returns `"ABABA"` immediately, whereas `length (cycle "AB")` diverges because `length` must walk the entire list spine (`Ctrl + C` aborts in GHCi).
+- **`let` in GHCi:** `let primes = [2, 3, 5, 7, 11]` binds a temporary variable in the REPL.
+
+### Texas Ranges & Their 3 Classic Pitfalls
+- Syntax: `[1..20]`, `['a'..'z']`, stepped `[2, 4 .. 20]`, infinite `[13, 26 ..]`.
+- **Pitfall 1 — Descending without a step:** `[20..1]` evaluates to `[]` (default step is `+1`). You must give the second element: `[20, 19 .. 1]`.
+- **Pitfall 2 — Non-linear sequences:** `[1, 2, 4, 8 .. 100]` is a syntax/semantic trap—Wait: Haskell only accepts *at most two* numbers before `..` (`[a, b .. c]`), so `[1, 2, 4, 8 .. 100]` is a **parse error**, and even `[1, 2 .. 100]` infers linear step `2 - 1 = 1`, producing `[1..100]`, not powers of 2!
+- **Pitfall 3 — Floating-point drift:** `[0.1, 0.3 .. 1]` produces `[0.1, 0.3, 0.5, 0.7, 0.8999999999999999, 1.0999999999999999]`. Never use `Float`/`Double` in ranges.
+
+### `Maybe` Preview (Lab 2)
+`data Maybe a = Nothing | Just a` represents an optional value without crashing:
 ```haskell
--- Pattern matching on constructors
-describeList :: [a] -> String
-describeList []     = "empty"
-describeList [_]    = "singleton"
-describeList (x:xs) = "multiple"
-
--- As-patterns (@) keep both the whole value and its parts
-duplicateHead :: [a] -> [a]
-duplicateHead []       = []
-duplicateHead xs@(x:_) = x : xs
-
--- Guards (boolean conditions)
-grade :: Int -> Char
-grade score
-  | score >= 70 = 'A'
-  | score >= 60 = 'B'
-  | score >= 50 = 'C'
-  | otherwise   = 'F'
+safeFourth :: [a] -> Maybe a
+safeFourth xs
+  | null (drop 3 xs) = Nothing
+  | otherwise        = Just (head (drop 3 xs))
 ```
 
-### Functions as Values (Lambdas & Currying)
-Functions are first-class values: they can be stored in tuples/lists, passed as arguments, and returned.
-- Every multi-argument function in Haskell is **curried**: `add :: Int -> (Int -> Int)`.
-- Lambda expressions: `\x y -> x * x + y * y`.
-
-### Common Pitfalls
-- **Non-exhaustive patterns:** Forgetting `[]` or a fallback case causes a runtime crash (`Non-exhaustive patterns`). Always run with `:set -Wall` so GHC warns you.
-- **Repeated pattern variables:** Writing `same x x = True` is **illegal** in Haskell (variables in a pattern must be linear/distinct). Write `same x y = x == y` with `Eq a =>`.
-
 ### Key Tricks for Today's Practice
-- **Reading section types:** In `(1:)`, the literal `1` constrains the list element type to `Num a => a`. In `(:[])`, the second argument of `(:)` is fixed to `[]`, leaving `a -> [a]`. In `(++ "!")`, `"!" :: [Char]` forces `[Char] -> [Char]`.
-- **Splitting a list cleanly:** Use `splitAt (length xs `div` 2) xs` for `halve` rather than calling `take` and `drop` separately.
-- **Handling `safetail` & `third`:** Guarding/matching `[]` (or lists shorter than 3) avoids runtime crashes and `-Wall` non-exhaustive warnings.
-- **Currying to lambdas:** Every arrow in `a -> b -> c -> d` corresponds to one `\x -> ...` wrapper: `mult = \x -> \y -> \z -> x * y * z`.
-- **Higher-order wiring:** Write `applyTwice f x = f (f x)` and `compose f g x = f (g x)` directly from their type signatures—there is only one type-correct way to wire the arrows!
+- **Second-to-last element:** `last (init xs)` or `xs !! (length xs - 2)` (guard `length xs < 2` for safety).
+- **Avoid `length` on potentially infinite lists:** `null (drop 3 xs)` checks "length $\le 3$" in $O(1)$ steps (only inspects up to 4 cons cells), whereas `length xs < 4` would hang on an infinite list!
+- **Wait on full `Day02.hs` test suite:** Functions like `safetailPat`, `thirdPat`, and `applyTwice` in [Day02.hs](../practise/Day02.hs) use pattern matching and higher-order functions covered in Days 06–07; today do the self-contained GHCi drills plus optional warmup on `halve`, `thirdHT`, and `thirdIdx`.
 
 ---
 
 ## 3. Practice Questions
 
-> **Starter File:** [Day02.hs](../practise/Day02.hs) | **Run Tests:** `./tests/run_day.sh 02`
+> **Practice Mode:** Self-contained GHCi & script drills (plus optional warmup on `halve`, `thirdHT`, `thirdIdx` in [Day02.hs](../practise/Day02.hs); full `./tests/run_day.sh 02` passes on [Day 06](day-06.md)).
 
-0. **Predict Before Running:** Predict the value of:
-   - `(10 /) 2` vs `(/ 2) 10`
-   - `applyTwice (+ 1) 5`
-   - What happens when GHC compiles `same x x = True`?
+0. **Predict Before Running:** Without opening GHCi, predict the result or error of:
+   - `1 : 2 : [3, 4]` vs `[1, 2] ++ 3`
+   - `[7, 5, 2] > [7, 5]` vs `[3, 2, 1] > [2, 10, 100]`
+   - `[20..1]` vs `[20, 19 .. 1]`
+   - `take 5 (cycle "AB")` vs `length (cycle "AB")`
+   - `take 10 (drop 3 [1..5])`
    <details>
    <summary>Prediction Answers</summary>
 
-   - `(10 /) 2 == 5.0` and `(/ 2) 10 == 5.0` — wait: check `(10 /) 5 == 2.0` vs `(/ 5) 10 == 2.0` (the section fixes the *side* of the operand!).
-   - `applyTwice (+ 1) 5 == 7`.
-   - Compile error (`Conflicting definitions for 'x'`) because pattern variables cannot repeat.
+   - `1 : 2 : [3, 4]` $\rightarrow$ `[1,2,3,4]`; `[1, 2] ++ 3` $\rightarrow$ type error (`3` is not a list; should be `[3]`).
+   - `[7, 5, 2] > [7, 5]` $\rightarrow$ `True` (longer wins on equal prefix); `[3, 2, 1] > [2, 10, 100]` $\rightarrow$ `True` (`3 > 2`).
+   - `[20..1]` $\rightarrow$ `[]`; `[20, 19 .. 1]` $\rightarrow$ `[20,19,...,1]`.
+   - `take 5 (cycle "AB")` $\rightarrow$ `"ABABA"`; `length (cycle "AB")` $\rightarrow$ infinite loop (press `Ctrl+C` in GHCi).
+   - `take 10 (drop 3 [1..5])` $\rightarrow$ `[4,5]`.
 
    </details>
 
-1. **Sections & Types:** Predict the types of `(1:)`, `(:[])`, `(++ "!")`, and `map (+2)`, then verify each with `:t` in GHCi.
-2. **Pattern Matching & Guards:**
-   - Write `safetail :: [a] -> [a]` in **three** ways: (a) conditional expression (`if null xs`), (b) guarded equations, (c) pattern matching.
-   - Write `halve :: [a] -> ([a], [a])` splitting an even-length list in half.
-   - Write `third :: [a] -> a` using: (a) `head` and `tail`, (b) list indexing `(!!)`, (c) pattern matching `(x:y:z:_)`.
-3. **Currying & Lambdas:** Rewrite `mult :: Int -> Int -> Int -> Int` (`mult x y z = x * y * z`) using nested lambda expressions `\x -> ...`.
-4. **Functions as Values:** Write `applyTwice :: (a -> a) -> a -> a` and `compose :: (b -> c) -> (a -> b) -> a -> c` without using `(.)`. Test `applyTwice (+3) 10` and `applyTwice reverse [1,2,3]`.
-5. **Debug the Broken Code:** Fix the type/pattern issues below:
+1. **Cons Desugaring & Nested Lists (GHCi):**
+   - Rewrite `[1, 2, 3, 4]` using only `(:)` and `[]`, and check `[[[]], [[], []]]` with `:t`.
+   - Test `let` bindings in GHCi to build `[2, 4 .. 20]` and descending multiples of 3 from `30` down to `3`.
+2. **Safe List Indexing (`safeFourth`, `secondToLast`):** In a scratch `.hs` file, write:
+   - `safeFourth :: [a] -> Maybe a` that works on **both finite and infinite** lists (`safeFourth [1..] == Just 4`) without calling `length`.
+   - `secondToLast :: [a] -> a` using `init` and `last` (guarding lists of length `< 2`).
+3. **Optional `Day02.hs` Warmup:** Implement `halve :: [a] -> ([a], [a])` (using `splitAt` or `take`/`drop` + `length xs `div` 2`), `thirdHT :: [a] -> a` (using `head`/`tail`), and `thirdIdx :: [a] -> a` (using `(!!)`).
+4. **Debug the Broken Code:** Load the broken snippet below in GHCi with `:set -Wall` and fix all errors:
    ```haskell
-   sameHead (x:_) (x:_) = True
-   sameHead _     _     = False
-
-   -- Expects: flipDiv 2 10 == 5.0
-   flipDiv = (/ 2)
+   appendOne xs = xs ++ 1
+   countDown = [10..1]
+   powersOfTwo = [1, 2, 4, 8 .. 64]
+   badTuple = (1, 'a', True) :: (Num a, Char, Bool)
    ```
-   <details>
-   <summary>Debug Fix</summary>
-
-   - `sameHead` repeats `x`; write `sameHead :: Eq a => [a] -> [a] -> Bool` with `sameHead (x:_) (y:_) = x == y`.
-   - `(/ 2)` divides *its argument* by 2 (`10 / 2`), whereas `flipDiv 2 10` needs two arguments: `flipDiv x y = y / x` (or `flip (/)`).
-
-   </details>
-
-- **Edge Cases to Test:** Empty list `[]` on all three `safetail` variants and `halve`; singleton `[1]` on `safetail`; polymorphic `applyTwice reverse [1,2,3]`.
+- **Edge Cases to Test:** `safeFourth []`, `safeFourth [1, 2, 3]`, `safeFourth [1..]`, `secondToLast [1]` (raises clean `error`), `halve []`, `halve [1, 2, 3]`.
 
 <details>
 <summary>GHCi Verification Checks</summary>
 
 ```ghci
-> safetail ([] :: [Int])
-[]
-> safetail [1,2,3]
-[2,3]
-> halve [1,2,3,4,5,6]
-([1,2,3],[4,5,6])
-> applyTwice (*2) 5
+> safeFourth [10, 20, 30]
+Nothing
+> safeFourth [10, 20, 30, 40, 50]
+Just 40
+> safeFourth [1..]
+Just 4
+> secondToLast [10, 20, 30]
 20
+> halve [1..6]
+([1,2,3],[4,5,6])
+> thirdHT [10, 20, 30, 40]
+30
+> thirdIdx [10, 20, 30, 40]
+30
 ```
 
 </details>
@@ -142,27 +141,26 @@ Functions are first-class values: they can be stored in tuples/lists, passed as 
 <details>
 <summary>Solutions</summary>
 
-1. **Sections & Types:**
-   ```text
-   (1:)     :: Num a => [a] -> [a]
-   (:[])    :: a -> [a]
-   (++ "!") :: [Char] -> [Char]
-   map (+2) :: Num b => [b] -> [b]
-   ```
-2. **Pattern Matching & Guards:**
+1. **Cons & Nested Lists:**
    ```haskell
-   safetailCond :: [a] -> [a]
-   safetailCond xs = if null xs then [] else tail xs
+   -- [1, 2, 3, 4] == 1 : (2 : (3 : (4 : []))) == 1 : 2 : 3 : 4 : []
+   -- :t [[[]], [[], []]]  ==>  [[[a]]]
+   -- Descending multiples of 3: [30, 27 .. 3]
+   ```
+2. **Safe List Indexing:**
+   ```haskell
+   safeFourth :: [a] -> Maybe a
+   safeFourth xs
+     | null (drop 3 xs) = Nothing
+     | otherwise        = Just (head (drop 3 xs))
 
-   safetailGuard :: [a] -> [a]
-   safetailGuard xs
-     | null xs   = []
-     | otherwise = tail xs
-
-   safetailPat :: [a] -> [a]
-   safetailPat []     = []
-   safetailPat (_:xs) = xs
-
+   secondToLast :: [a] -> a
+   secondToLast xs
+     | length xs < 2 = error "secondToLast: fewer than 2 elements"
+     | otherwise     = last (init xs)
+   ```
+3. **Optional `Day02.hs` Warmup:**
+   ```haskell
    halve :: [a] -> ([a], [a])
    halve xs = splitAt (length xs `div` 2) xs
 
@@ -171,34 +169,21 @@ Functions are first-class values: they can be stored in tuples/lists, passed as 
 
    thirdIdx :: [a] -> a
    thirdIdx xs = xs !! 2
-
-   thirdPat :: [a] -> a
-   thirdPat (_:_:z:_) = z
-   thirdPat _         = error "thirdPat: fewer than 3 elements"
    ```
-3. **Currying & Lambdas:**
+4. **Debug the Broken Code:**
    ```haskell
-   mult :: Int -> Int -> Int -> Int
-   mult = \x -> \y -> \z -> x * y * z
-   ```
-4. **Functions as Values:**
-   ```haskell
-   applyTwice :: (a -> a) -> a -> a
-   applyTwice f x = f (f x)
+   appendOne :: Num a => [a] -> [a]
+   appendOne xs = xs ++ [1]
 
-   compose :: (b -> c) -> (a -> b) -> a -> c
-   compose f g x = f (g x)
-   -- applyTwice (+3) 10 == 16
-   -- applyTwice reverse [1,2,3] == [1,2,3]
-   ```
+   countDown :: [Int]
+   countDown = [10, 9 .. 1]
 
-**Alternative Solution (`halve` without `splitAt` or `length` — two-pointer recursion):**
-```haskell
-halveRec :: [a] -> ([a], [a])
-halveRec list = go list list
-  where
-    go (x:xs) (_:_:zs) = let (ls, rs) = go xs zs in (x : ls, rs)
-    go xs     _        = ([], xs)
-```
+   -- Linear ranges cannot produce geometric sequences; use powers via map/comprehension:
+   powersOfTwo :: [Int]
+   powersOfTwo = [2 ^ k | k <- [0..6 :: Int]]
+
+   goodTuple :: Num a => (a, Char, Bool)
+   goodTuple = (1, 'a', True)
+   ```
 
 </details>

@@ -1,126 +1,196 @@
-[← Previous: Day 12](day-12.md) | [Index](../README.md) | [Next: Day 14 →](day-14.md)
+[← Day 12](day-12.md) | [Index](../README.md) | [Day 14 →](day-14.md)
 
-# Day 13 — Inductive Graphs
+# Day 13 — Indexed Graphs (`Data.Array`/`Data.Graph`) & Cyclic Graphs ("Tying the Knot")
 
-- **Phase:** 3 — Graphs, Proofs, Laziness & Lambda Calculus
-- **Syllabus:** Week 6 (Lectures 16–18, Lab 11–12)
-- **Topics:** Inductive Graphs
-- **Target Time:** 1.5–2 hours
+- **Phase:** 3 — Graphs & Applicatives
+- **Syllabus:** Week 9 (`Haskell_Lecture_24.pdf`) & Week 10 (`CYCLIC GRAPH PRACTICE EXAMPLE.pdf`)
+- **Slides & PDFs:** [Haskell_Lecture_24.pdf](../slides/Week%209%20Lectures/Haskell_Lecture_24.pdf), [CYCLIC GRAPH PRACTICE EXAMPLE.pdf](../slides/Week%2010%20Lectures/CYCLIC%20GRAPH%20PRACTICE%20EXAMPLE.pdf)
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) (§§6.2, 7.4)
+- **Target Time:** 2 hours
 
 ---
 
 ## 1. Reading Material
 
-- **Course Notes:** Week 6 Lectures 16–18 (Inductive Graphs) & Lab 11–12.
-- **Supplementary Reading (Optional):**
-  - Martin Erwig, *"Inductive Graphs and Functional Graph Algorithms"* (JFP 2001) — the foundational paper behind Haskell's `fgl` library; check the core `Context`, `Empty`, `(&)` and `match` definitions against your lecture slides.
+- **Course Notes:** [Haskell_Lecture_24.pdf](../slides/Week%209%20Lectures/Haskell_Lecture_24.pdf) and [CYCLIC GRAPH PRACTICE EXAMPLE.pdf](../slides/Week%2010%20Lectures/CYCLIC%20GRAPH%20PRACTICE%20EXAMPLE.pdf).
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md §7.4](../SYNTAX_AND_TECHNIQUES.md#74-three-graph-representations-w9-l24-w10-l25-cycex-index-inddecomp) & [§11 (Sample Q9–Q10)](../SYNTAX_AND_TECHNIQUES.md#11-sample-question-paper-patterns--exam-strategy-sample-q1q10).
 
 ---
 
 ## 2. How It Works
 
-### Why Inductive Graphs?
-Lists and trees are easy in Haskell because we can **pattern match** on `(x:xs)` or `Node x l r` and recurse on a strictly smaller substructure. Standard adjacency-list graphs don't naturally shrink as you recurse—so you need a `visited` set everywhere.
-
-**Inductive graphs** (Erwig's model) fix this by constructing and deconstructing a graph one **node context** at a time!
-
-### Core Model (`Context`, `(&)`, `match`)
-A `Context` for a node `v` contains:
-- **Incoming edges** from existing nodes in the remaining graph (`Adj b`)
-- **The node ID and its label** (`(Node, a)`)
-- **Outgoing edges** to existing nodes in the remaining graph (`Adj b`)
+### 1. Indexed Graphs (`Data.Array`, `Data.Graph`)
+In the **indexed (table) approach**, a graph is an immutable array indexed by `Vertex` (`Int`) mapping each node ID to its list of adjacent node IDs:
 
 ```haskell
-type Node = Int
-type Adj b = [(b, Node)]         -- (edge label, neighbor node)
-type Context a b = (Adj b, Node, a, Adj b)
+import Data.Array
+import Data.Graph (Vertex)  -- type Vertex = Int
 
--- Graph built inductively from Empty and (&) ("embed context into graph")
-data Gr a b
-  = Empty
-  | Context a b :& Gr a b
-  deriving (Show, Eq)
+type Table a = Array Vertex a
+type Graph   = Table [Vertex]   -- Array Vertex [Vertex]
 ```
-When you **decompose** a graph at node `v` using `match :: Node -> Gr a b -> (Maybe (Context a b), Gr a b)`:
-- You extract `v`'s `Context` (`(inEdges, v, label, outEdges)`).
-- You get back a **strictly smaller graph** `g'` with `v` and all its incident edges removed!
-- Because `g'` no longer contains `v`, **cycles cannot cause infinite recursion** when algorithms recurse on `g'`!
 
-Example: Depth-first traversal via `match` (no explicit `visited` set needed!):
+Key primitives:
+- `array :: Ix i => (i, i) -> [(i, e)] -> Array i e` — builds an array from `(low, high)` bounds and association pairs.
+- `(!) :: Ix i => Array i e -> i -> e` — $O(1)$ lookup by vertex ID.
+- `indices :: Ix i => Array i e -> [i]` — all valid vertex IDs.
+
 ```haskell
-dfsInd :: [Node] -> Gr a b -> [Node]
-dfsInd []     _     = []
-dfsInd _      Empty = []
-dfsInd (v:vs) g =
-  case match v g of
-    (Nothing, g')              -> dfsInd vs g'
-    (Just (_, _, _, out), g')  -> v : dfsInd (map snd out ++ vs) g'
+emptyGraph :: Graph
+emptyGraph = array (0, 2) [(i, []) | i <- [0..2]]
+
+myGraph :: Graph
+myGraph = array (0, 4)
+  [ (0, [1, 2])
+  , (1, [2, 3])
+  , (2, [3])
+  , (3, [])
+  , (4, [0, 3])
+  ]
+
+edges :: Graph -> [(Vertex, Vertex)]
+edges g = [(u, v) | u <- indices g, v <- g ! u]
 ```
-Look at why `dfsInd` always terminates: every successful `match` removes `v` from `g`, making `g'` strictly smaller!
 
-### Common Pitfalls
-- **Self-loops in `Context`:** If `v` has an edge to itself, inserting/matching `v` must handle `(label, v)` consistently (not duplicating or losing the self-edge, and removing it from `g'` during `match`).
-- **Assuming `(&)` pattern matches arbitrarily:** Unlike lists where `(x:xs)` matches the head, `match v g` searches `g` for *any* specified node `v` and rebuilds the remaining graph `g'` without `v` (adjusting remaining contexts so edges touching `v` are removed).
+**Limitations of Indexed Graphs:**
+- **Non-structural & immutable:** You cannot pattern-match or incrementally add/remove nodes (`Data.Array` rebuilds on updates).
+- **No edge labels in `Table [Vertex]`:** Only stores target IDs unless you change the table element type.
+- Algorithms are array-index traversals rather than structural recursion.
 
-### Key Tricks for Today's Practice
-- **`ufold` is just `foldr` for `Gr`:** Replace `Empty` with the base value and `(c :& g)` with `f c (ufold f base g)`. Then `nodes` and `gmap` become 1-liners!
-- **Why `match` must clean *both* halves of `Gr`:** In `c :& g`, edges touching `target` may appear inside `target`'s own `Context` (pointing into `g`) **or** inside outer contexts above `target`. Collect those incident edges into `target`'s returned `Context` and filter `(/= target) . snd` out of every remaining context.
-- **Reversing a graph with `gmap`:** Reversing every directed edge simply swaps each context's `inEdges` and `outEdges` tuple slots: `(\(inE, v, lbl, outE) -> (outE, v, lbl, inE))`.
-- **BFS via `match`:** Identical to `dfsInd`, except append outgoing neighbors to the **back** of the queue (`vs ++ map snd out`).
+---
+
+### 2. Cyclic Graphs ("Tying the Knot")
+In C or Java, cyclic structures mutate a pointer (`xs->tail = xs`). In pure, immutable Haskell, **lazy evaluation** lets a `let` or `where` binding refer to **itself**! Evaluating the outer constructor allocates a thunk whose pointer points back to the same heap object:
+
+```haskell
+repeat' :: a -> [a]
+repeat' x = let xs = x : xs in xs
+
+cyclic :: [Int]
+cyclic =
+  let x = 0 : y
+      y = 1 : x
+  in x
+-- take 5 cyclic == [0, 1, 0, 1, 0]
+```
+
+#### Doubly Linked List (`DLList`)
+Each node points both backward (`prev`) and forward (`next`). A helper passes `prev` forward while tying `cur` back into the recursive call:
+```haskell
+data DLList a = Empty | Node a (DLList a) (DLList a)
+
+mkDLList' :: [a] -> DLList a -> DLList a
+mkDLList' []     _    = Empty
+mkDLList' (x:xs) prev =
+  let cur = Node x prev (mkDLList' xs cur)
+  in cur
+
+mkDLList :: [a] -> DLList a
+mkDLList xs = mkDLList' xs Empty
+```
+
+#### Cyclic Graphs from Adjacency Tables (`mkGraph`, `mkGGraph`)
+Build a lazy list `table'` of graph nodes where each node's neighbours are looked up inside `table'` itself:
+
+```haskell
+-- 1. Single outgoing edge per node
+data Graph a = GNode a (Graph a)
+
+mkGraph :: [(a, Int)] -> Graph a
+mkGraph table = table' !! 0
+  where
+    table' :: [Graph a]
+    table' = map (\(x, n) -> GNode x (table' !! n)) table
+
+-- 2. Multiple outgoing edges per node
+data GGraph a = GGNode a [GGraph a]
+
+mkGGraph :: [(a, [Int])] -> GGraph a
+mkGGraph table = table' !! 0
+  where
+    table' = map (\(x, ns) -> GGNode x (map (table' !!) ns)) table
+```
+
+From `CYCLIC GRAPH PRACTICE EXAMPLE.pdf` (`CyclicGraph.hs`), stepping through a `Graph a` uses `takeValues`, `valueAt`, `Data.List.foldl'` (strict left fold to prevent thunk accumulation), and `mapM_`:
+```haskell
+import Data.List (foldl')
+
+takeValues :: Int -> Graph a -> [a]
+takeValues 0 _              = []
+takeValues n (GNode x next) = x : takeValues (n - 1) next
+
+valueAt :: Int -> Graph a -> a
+valueAt 0 (GNode x _)    = x
+valueAt n (GNode _ next) = valueAt (n - 1) next
+
+countSteps :: Int -> Graph a -> Int
+countSteps n g = foldl' (\acc _ -> acc + 1) 0 (takeValues n g)
+```
+
+**Pros & Cons of Cyclic Graphs:**
+- **Pros:** Direct pointer-like traversal without index lookups; clean representation of infinite/cyclic state machines.
+- **Cons:** Cannot easily inspect/modify individual nodes outside traversal from an entry node; cannot construct incrementally; **traversals loop forever unless you track a `visited` list of node IDs!**
+
+### Key Tricks & Pitfalls
+- **Slide Typo Warning (Lecture 24, Slide 30):** The `mkGGraph` slide writes `GNode x (map ...)` on the RHS instead of `GGNode x (map ...)`. Always use `GGNode`.
+- **Cycle-safe traversal requires `visited`:** A cyclic node `CNode Int a [CNode a]` cannot be compared with `(==)` (structural `Eq` on cyclic graphs loops forever!), so track **unique node IDs (`Int`)** in `visited` (`collectIDs` in `Day12.hs`).
+- **Two different `Graph` styles today:** `practise/Day12.hs` tests association-list adjacency graphs (`type Graph a = [(a, [a])]`, `CNode`, `WGraph`), while Lecture 24 teaches `Data.Array` (`Table [Vertex]`) and `DLList`/`mkGraph`/`mkGGraph`. Complete **both** the `Day12.hs` suite and the self-contained `Data.Array`/`DLList`/`mkGGraph` drills below!
+- **`array` out-of-bounds / missing key:** Every index in `(lo, hi)` should have an entry in the association list passed to `array`, otherwise accessing an uninitialized index throws `Undefined array element`.
 
 ---
 
 ## 3. Practice Questions
 
-> **Starter File:** [Day13.hs](../practise/Day13.hs) | **Run Tests:** `./tests/run_day.sh 13`
+> **Starter File:** [Day12.hs](../practise/Day12.hs) | **Run Tests:** `./tests/run_day.sh 12` (**Partial** — plus self-contained `Data.Array` / `DLList` / `mkGraph` drills below)
 
-0. **Predict Before Running:**
-   - Why does `dfsInd` terminate on a 3-node cycle without a `visited` list?
-   - If `match 1 g` returns `(Just ctx, g')`, can node `1` appear anywhere inside `g'` (as a node or edge endpoint)?
+0. **Predict Before Running:** Without opening GHCi, predict:
+   - What does `edges (array (0,2) [(0,[1,2]), (1,[2]), (2,[])])` return?
+   - What does `takeValues 5 (mkGraph [("Alice", 1), ("Bob", 2), ("Charlie", 0)])` return?
+   - What happens if you derive `Eq` on `data CNode a = CNode Int a [CNode a]` and evaluate `cycle4 == cycle4`?
    <details>
    <summary>Prediction Answers</summary>
 
-   - Every successful `match` removes the matched node from `g'`, making `g'` strictly smaller on each visit.
-   - No—`match` must strip `1` *and* all edges incident to `1` from `g'`.
+   - `[(0,1),(0,2),(1,2)]`.
+   - `["Alice","Bob","Charlie","Alice","Bob"]`.
+   - It **diverges (infinite loop)** because structural `(==)` follows the cyclic `[CNode a]` children forever. Always compare by node ID (`Int`), never by whole cyclic node values!
 
    </details>
 
-> **Note:** Compare your lecture's exact `Gr`/`Context`/`match` signatures (e.g., whether edges are directed/labeled or unweighted) and adapt the types below to match your Lab 11–12 definitions.
-
-1. **Implement Inductive Graph Primitives:**
-   - Implement `isEmpty :: Gr a b -> Bool`, `nodes :: Gr a b -> [Node]`, and `ufold :: (Context a b -> c -> c) -> c -> Gr a b -> c` (graph fold!).
-   - Implement `match :: Node -> Gr a b -> (Maybe (Context a b), Gr a b)` cleanly on your `Gr` representation (test with cycles and self-loops!).
-2. **Algorithms via `match` and `ufold`:**
-   - Implement `bfsInd :: [Node] -> Gr a b -> [Node]` using `match`.
-   - Implement `indeg :: Node -> Gr a b -> Int` and `outdeg :: Node -> Gr a b -> Int`.
-   - Implement `gmap :: (Context a b -> Context c d) -> Gr a b -> Gr c d` using `ufold`.
-   - Implement `grev :: Gr a b -> Gr a b` (reverse all edges) in one line using `gmap`!
-3. **Trace Exercise:** Hand-trace `dfsInd [1] g` on a 3-node cycle `1 -> 2 -> 3 -> 1`, showing `g'` after each `match`.
-4. **Debug the Broken Code:** What happens on a cycle `1 -> 2 -> 1` if `match` leaves `((), 1)` inside node `2`'s `Adj` list in `g'`?
+1. **Adjacency Graph Traversal (`Day12.hs`):** Implement `bfs :: Eq a => Graph a -> a -> [a]`, `hasPath :: Eq a => Graph a -> a -> a -> Bool`, `allPaths :: Eq a => Graph a -> a -> a -> [[a]]`, and `hasCycle :: Eq a => Graph a -> Bool` (cycle detection on directed graphs).
+2. **Tying the Knot (`Day12.hs`):** Implement `cycle4 :: CNode String` (a 4-node cycle with IDs `1..4`) and `collectIDs :: CNode a -> [(Int, a)]` using a `seen` list of `Int` IDs so traversal terminates.
+3. **Weighted Shortest Path (`Day12.hs`):** Implement `shortestPath :: Eq a => WGraph a -> a -> a -> Maybe (Int, [a])` using Dijkstra-style minimum-cost selection.
+4. **Indexed `Data.Array` & Cyclic `mkDLList`/`mkGGraph` (Self-Contained `GraphsDrill.hs`):**
+   - Build `myGraph :: Array Int [Int]` on `(0, 4)` from Lecture 24 (`0->[1,2]`, `1->[2,3]`, `2->[3]`, `3->[]`, `4->[0,3]`) and write `edges :: Array Int [Int] -> [(Int, Int)]`.
+   - Implement `mkDLList` and `mkGGraph`, build `gg = mkGGraph [('a',[1,2]), ('b',[2]), ('c',[0])]`, and verify `DLList` backward/forward links and `GGraph` cycles in GHCi.
+5. **Debug the Broken Code:** Fix the two bugs in this cyclic/indexed code:
    ```haskell
-   matchBad t (c@(_, v, _, _) :& g)
-     | v == t    = (Just c, g)   -- BUG: didn't strip edges touching t from g!
-     | otherwise = let (m, g') = matchBad t g in (m, c :& g')
+   import Data.Array
+
+   badArr :: Array Int [Int]
+   badArr = array (0, 3) [(0, [1]), (1, [2]), (2, [])]  -- missing 3!
+
+   badCycleDFS :: Eq a => [(a, [a])] -> a -> [a]
+   badCycleDFS g v = v : concatMap (badCycleDFS g) (maybe [] id (lookup v g))
    ```
-   <details>
-   <summary>Debug Fix</summary>
-
-   - `g` still has edges pointing to `1` in outer/remaining contexts (`match` returns `Nothing` later, or `indeg`/`outdeg` sees stale edges, and `grev` keeps dangling edges). Strip `(/= t) . snd` from every remaining context and collect incident edges into `t`'s returned `Context`.
-
-   </details>
-
-- **Edge Cases to Test:** Missing node `match 99 cycleGr`, `Empty` graph (`isEmpty == True`), self-loop `1 -> 1`, and `outdeg v (grev g) == indeg v g`.
+- **Edge Cases to Test:** Disconnected graph (`hasPath dag 'D' 'A' == False`), DAG vs cyclic graph in `hasCycle`, self-loop `[('A', ['A'])]`, unreachable destination in `shortestPath`, and `mkDLList []`.
 
 <details>
 <summary>GHCi Verification Checks</summary>
 
 ```ghci
--- On a cycle 1 -> 2 -> 3 -> 1:
-> dfsInd [1] cycleGr
-[1,2,3]
--- Verify reverse edges swaps in-degree and out-degree:
-> outdeg 1 (grev cycleGr) == indeg 1 cycleGr
+> :l practise/Day12.hs
+> let dag = [('A',['B','C']), ('B',['D']), ('C',['D']), ('D',[])]
+> bfs dag 'A'
+"ABCD"
+> allPaths dag 'A' 'D'
+["ABD","ACD"]
+> hasCycle [('A',['B']), ('B',['C']), ('C',['A'])]
 True
+> collectIDs cycle4
+[(1,"n1"),(2,"n2"),(3,"n3"),(4,"n4")]
+> let wg = [('A',[('B',1),('C',4)]), ('B',[('C',2),('D',5)]), ('C',[('D',1)]), ('D',[])]
+> shortestPath wg 'A' 'D'
+Just (4,"ABCD")
 ```
 
 </details>
@@ -128,103 +198,115 @@ True
 <details>
 <summary>Solutions</summary>
 
-1. **Inductive Graph Primitives:**
+1. **Adjacency Graph Traversal (`Day12.hs`):**
    ```haskell
-   type Node = Int
-   type Adj b = [(b, Node)]
-   type Context a b = (Adj b, Node, a, Adj b)
-   data Gr a b = Empty | Context a b :& Gr a b deriving (Show, Eq)
-   infixr 5 :&
-
-   isEmpty :: Gr a b -> Bool
-   isEmpty Empty = True
-   isEmpty _     = False
-
-   ufold :: (Context a b -> c -> c) -> c -> Gr a b -> c
-   ufold _ base Empty    = base
-   ufold f base (c :& g) = f c (ufold f base g)
-
-   nodes :: Gr a b -> [Node]
-   nodes = ufold (\(_, v, _, _) acc -> v : acc) []
-
-   match :: Node -> Gr a b -> (Maybe (Context a b), Gr a b)
-   match _ Empty = (Nothing, Empty)
-   match target (c@(inE, v, lbl, outE) :& g)
-     | v == target =
-         let (extraIn, extraOut, gClean) = stripNode target g
-             selfEdges = [(b, target) | (b, u) <- outE, u == target]
-                      ++ [(b, target) | (b, u) <- inE,  u == target]
-             inClean   = [(b, u) | (b, u) <- inE,  u /= target] ++ extraIn
-             outClean  = [(b, u) | (b, u) <- outE, u /= target] ++ extraOut ++ take 1 selfEdges
-         in (Just (inClean, v, lbl, outClean), gClean)
-     | otherwise =
-         case match target g of
-           (Nothing, g') -> (Nothing, c :& g')
-           (Just (mIn, mv, mLbl, mOut), g') ->
-             let toTarget   = [(b, v) | (b, u) <- outE, u == target]
-                 fromTarget = [(b, v) | (b, u) <- inE,  u == target]
-                 c' = ( filter ((/= target) . snd) inE
-                      , v
-                      , lbl
-                      , filter ((/= target) . snd) outE
-                      )
-             in (Just (mIn ++ toTarget, mv, mLbl, mOut ++ fromTarget), c' :& g')
+   bfs :: Eq a => Graph a -> a -> [a]
+   bfs g start = go [start] []
      where
-       stripNode _ Empty = ([], [], Empty)
-       stripNode t ((i, u, l, o) :& rest) =
-         let (ei, eo, rest') = stripNode t rest
-             toT   = [(b, u) | (b, w) <- o, w == t]
-             fromT = [(b, u) | (b, w) <- i, w == t]
-             i'    = filter ((/= t) . snd) i
-             o'    = filter ((/= t) . snd) o
-         in (toT ++ ei, fromT ++ eo, (i', u, l, o') :& rest')
+       go [] visited = reverse visited
+       go (q:qs) visited
+         | q `elem` visited = go qs visited
+         | otherwise =
+             let nexts = [n | n <- neighbors q g, n `notElem` visited]
+             in go (qs ++ nexts) (q : visited)
+
+   hasPath :: Eq a => Graph a -> a -> a -> Bool
+   hasPath g src dst = dst `elem` bfs g src
+
+   allPaths :: Eq a => Graph a -> a -> a -> [[a]]
+   allPaths g src dst = go [src] src
+     where
+       go visited cur
+         | cur == dst = [[cur]]
+         | otherwise  =
+             [ cur : path
+             | nxt <- neighbors cur g
+             , nxt `notElem` visited
+             , path <- go (nxt : visited) nxt
+             ]
+
+   hasCycle :: Eq a => Graph a -> Bool
+   hasCycle g = any (\v -> dfs [] v) (map fst g)
+     where
+       dfs path cur =
+         any (\nxt -> nxt `elem` (cur : path) || dfs (cur : path) nxt) (neighbors cur g)
    ```
-2. **Algorithms via `match` and `ufold`:**
+2. **Tying the Knot (`Day12.hs`):**
    ```haskell
-   bfsInd :: [Node] -> Gr a b -> [Node]
-   bfsInd []     _     = []
-   bfsInd _      Empty = []
-   bfsInd (v:vs) g =
-     case match v g of
-       (Nothing, g')             -> bfsInd vs g'
-       (Just (_, _, _, out), g') -> v : bfsInd (vs ++ map snd out) g'
+   cycle4 :: CNode String
+   cycle4 = n1
+     where
+       n1 = CNode 1 "n1" [n2]
+       n2 = CNode 2 "n2" [n3]
+       n3 = CNode 3 "n3" [n4]
+       n4 = CNode 4 "n4" [n1]
 
-   indeg :: Node -> Gr a b -> Int
-   indeg v g = case fst (match v g) of
-     Nothing             -> 0
-     Just (inE, _, _, _) -> length inE
-
-   outdeg :: Node -> Gr a b -> Int
-   outdeg v g = case fst (match v g) of
-     Nothing              -> 0
-     Just (_, _, _, outE) -> length outE
-
-   gmap :: (Context a b -> Context c d) -> Gr a b -> Gr c d
-   gmap f = ufold (\c acc -> f c :& acc) Empty
-
-   grev :: Gr a b -> Gr a b
-   grev = gmap (\(inE, v, lbl, outE) -> (outE, v, lbl, inE))
+   collectIDs :: CNode a -> [(Int, a)]
+   collectIDs root = go [root] [] []
+     where
+       go [] _ acc = reverse acc
+       go (CNode nid lbl ns : qs) seen acc
+         | nid `elem` seen = go qs seen acc
+         | otherwise       = go (qs ++ ns) (nid : seen) ((nid, lbl) : acc)
    ```
-3. **Trace Exercise (`1 -> 2 -> 3 -> 1`):**
-   - Start: `dfsInd [1] g`, where `g` has nodes `{1, 2, 3}` with edges `1->2, 2->3, 3->1`.
-   - Step 1: `match 1 g` returns `out = [2]` and `g1` containing `{2, 3}` with edge `2->3` (all edges touching `1` removed). Emits `1`, recurses `dfsInd [2] g1`.
-   - Step 2: `match 2 g1` returns `out = [3]` and `g2` containing `{3}` (no edges). Emits `2`, recurses `dfsInd [3] g2`.
-   - Step 3: `match 3 g2` returns `out = []` (since `1` was already removed!) and `g3 = Empty`. Emits `3`, recurses `dfsInd [] Empty = []`.
-   - Result: `[1, 2, 3]` (terminates without any `visited` list!).
+3. **Weighted Shortest Path (`Day12.hs`):**
+   ```haskell
+   shortestPath :: Eq a => WGraph a -> a -> a -> Maybe (Int, [a])
+   shortestPath wg src dst = dijkstra [(0, [src])] []
+     where
+       dijkstra [] _ = Nothing
+       dijkstra queue visited =
+         let ((cost, revPath), rest) = pickMin queue
+             cur = case revPath of
+                     (c:_) -> c
+                     []    -> error "empty path"
+         in if cur == dst
+              then Just (cost, reverse revPath)
+              else if cur `elem` visited
+                then dijkstra rest visited
+                else
+                  let nexts = case lookup cur wg of
+                                Nothing -> []
+                                Just es -> [(cost + w, nxt : revPath) | (nxt, w) <- es, nxt `notElem` visited]
+                  in dijkstra (rest ++ nexts) (cur : visited)
 
-**Alternative Solutions (Direct Structural Recursion on `Gr`, without `ufold`/`gmap`):**
-```haskell
-nodesRec :: Gr a b -> [Node]
-nodesRec Empty               = []
-nodesRec ((_, v, _, _) :& g) = v : nodesRec g
+       pickMin [x]    = (x, [])
+       pickMin (x:xs) =
+         let (m, ms) = pickMin xs
+         in if fst x <= fst m then (x, m : ms) else (m, x : ms)
+       pickMin [] = error "empty queue"
+   ```
+4. **Indexed `Data.Array` & Cyclic `DLList`/`GGraph` (`GraphsDrill.hs`):**
+   ```haskell
+   import Data.Array
+   import Data.Graph (Vertex)
 
-gmapRec :: (Context a b -> Context c d) -> Gr a b -> Gr c d
-gmapRec _ Empty    = Empty
-gmapRec f (c :& g) = f c :& gmapRec f g
+   type Table a = Array Vertex a
+   type GraphIdx = Table [Vertex]
 
-grevRec :: Gr a b -> Gr a b
-grevRec Empty                     = Empty
-grevRec ((inE, v, lbl, outE) :& g) = (outE, v, lbl, inE) :& grevRec g
-```
+   myIdxGraph :: GraphIdx
+   myIdxGraph = array (0, 4) [(0, [1, 2]), (1, [2, 3]), (2, [3]), (3, []), (4, [0, 3])]
+
+   edgesIdx :: GraphIdx -> [(Vertex, Vertex)]
+   edgesIdx g = [(u, v) | u <- indices g, v <- g ! u]
+
+   data DLList a = DLEmpty | DLNode a (DLList a) (DLList a)
+
+   mkDLList :: [a] -> DLList a
+   mkDLList xs = go xs DLEmpty
+     where
+       go []     _    = DLEmpty
+       go (y:ys) prev = let cur = DLNode y prev (go ys cur) in cur
+
+   data GGraph a = GGNode a [GGraph a]
+
+   mkGGraph :: [(a, [Int])] -> GGraph a
+   mkGGraph table = table' !! 0
+     where
+       table' = map (\(x, ns) -> GGNode x (map (table' !!) ns)) table
+   ```
+5. **Debug Fixes:**
+   - `badArr ! 3` crashes with `Undefined array element`; include `(3, [])` in the association list.
+   - `badCycleDFS` tracks no `visited` set, so any cycle loops infinitely; pass `visited` and skip already-seen vertices.
 
 </details>

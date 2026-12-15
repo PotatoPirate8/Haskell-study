@@ -1,127 +1,169 @@
-[← Previous: Day 04](day-04.md) | [Index](../README.md) | [Next: Day 06 →](day-06.md)
+[← Day 04](day-04.md) | [Index](../README.md) | [Day 06 →](day-06.md)
 
-# Day 05 — Higher-Order Functions & Folding Lists
+# Day 05 — Mutual Recursion, Tail Recursion & Accumulators
 
-- **Phase:** 1 — Core Foundations & Fluency
-- **Syllabus:** Week 4 (Lectures 10–12, Lab 7–8)
-- **Topics:** Higher-Order Functions, Folding Lists
-- **Target Time:** 1.5–2 hours
+- **Phase:** 1 — Core Foundations, Recursion, Pattern Matching & Typeclasses
+- **Syllabus:** Week 4 (Lecture 10, Lab 4 + Solution)
+- **Slides & PDFs:** [Haskell_Lecture_10.pdf](../slides/Week%204%20Lectures/Haskell_Lecture_10.pdf), [Week_4_Lab_4.pdf](../slides/Week%204%20Lectures/Week_4_Lab_4.pdf), [Week_4_Lab_4_Solution.pdf](../slides/Week%204%20Lectures/Week_4_Lab_4_Solution.pdf)
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) (§§7.1, 6.2)
+- **Target Time:** 2 hours
 
 ---
 
 ## 1. Reading Material
 
-- **Course Notes:** Week 4 Lectures 10–12 (Higher-Order Functions, Folding Lists) & Lab 7–8.
+- **Course Slides & Labs:**
+  - [Haskell_Lecture_10.pdf](../slides/Week%204%20Lectures/Haskell_Lecture_10.pdf) — Iteration via recursion, mutual recursion (`isEven`/`isOdd`, `takeEven`/`takeOdd`, Hofstadter `female`/`male`, `makeUpper`/`makeLower`), head vs tail recursion, TCO, accumulator pattern (`go ... acc`).
+  - [Week_4_Lab_4.pdf](../slides/Week%204%20Lectures/Week_4_Lab_4.pdf) & [Week_4_Lab_4_Solution.pdf](../slides/Week%204%20Lectures/Week_4_Lab_4_Solution.pdf) — `mergeSort`, `towersOfHanoi`, `permutations`, `subsetSum`, `fibTR`, `binarySearch`.
 - **Supplementary Reading (Optional):**
-  - *Programming in Haskell* (Hutton): Ch. 7 (Higher-Order Functions).
-  - *Learn You a Haskell*: Ch. 5 (*Higher order functions*).
+  - *Programming in Haskell* (Hutton, 2nd ed.): Ch. 6 (§6.5 Mutual recursion, `merge`/`msort`).
+  - *Learn You a Haskell for Great Good!* (LYAH): Ch. 4 (*Hello Recursion!* — `quicksort`, thinking recursively).
 
 ---
 
 ## 2. How It Works
 
-### Higher-Order Building Blocks
-A higher-order function takes a function as an argument or returns a function.
-- `map :: (a -> b) -> [a] -> [b]`
-- `filter :: (a -> Bool) -> [a] -> [a]`
-- `all`, `any`, `takeWhile`, `dropWhile`
-- **Function Composition `(.)` and Application `($)`:**
-  ```haskell
-  (.) :: (b -> c) -> (a -> b) -> a -> c
-  (f . g) x = f (g x)
+### Iteration Without Loops & Mutual Recursion
+Haskell has **no `while` or `for` loops**; repetition is expressed with recursion. Unlike Java—where deep recursion pushes stack frames until `StackOverflowError`—tail-recursive Haskell functions execute in constant stack space via **Tail Call Optimization (TCO)**.
 
-  -- Point-free pipeline (read right-to-left)
-  sumEvenSquares :: [Int] -> Int
-  sumEvenSquares = sum . map (^2) . filter even
-  ```
-
-### `foldr` vs `foldl` vs `foldl'`
-Folding captures the common pattern of recursion over a list:
-
+**Mutual Recursion:** Two or more functions defined in terms of each other (must share base cases so recursion terminates):
 ```haskell
--- foldr replaces (:) with f and [] with v (right-associative)
-foldr :: (a -> b -> b) -> b -> [a] -> b
-foldr f v []     = v
-foldr f v (x:xs) = f x (foldr f v xs)
--- foldr f v [x1, x2, x3] == f x1 (f x2 (f x3 v))
+import Data.Char (toUpper, toLower)
 
--- foldl accumulates from the left (left-associative)
-foldl :: (b -> a -> b) -> b -> [a] -> b
-foldl f v []     = v
-foldl f v (x:xs) = foldl f (f v x) xs
--- foldl f v [x1, x2, x3] == f (f (f v x1) x2) x3
+myEven :: Int -> Bool
+myEven 0 = True
+myEven n = myOdd (n - 1)
+
+myOdd :: Int -> Bool
+myOdd 0 = False
+myOdd n = myEven (n - 1)
+
+makeUpper :: String -> String
+makeUpper []     = []
+makeUpper (c:cs) = toUpper c : makeLower cs
+
+makeLower :: String -> String
+makeLower []     = []
+makeLower (c:cs) = toLower c : makeUpper cs
 ```
+Other Lecture 10 examples: `takeEven`/`takeOdd` (extract even/odd-indexed elements) and Hofstadter `female`/`male` (`female 0 = 1`, `male 0 = 0`, `female n = n - male (female (n-1))`, `male n = n - female (male (n-1))`).
 
-**Exam-Critical Differences:**
-1. **Argument order of the combining function:**
-   - `foldr`: `\x acc -> ...` (element first, accumulator second)
-   - `foldl`: `\acc x -> ...` (accumulator first, element second)
-2. **Infinite lists & short-circuiting:**
-   - `foldr` works on infinite lists if `f` can return without evaluating its second argument (e.g., `foldr (&&) True (repeat False)` returns `False` immediately).
-   - `foldl` **always** traverses to the end `[]` before returning—never works on infinite lists!
-3. **Strict left fold:** `Data.List.foldl'` forces the accumulator at each step, avoiding space leaks on large finite lists.
+### Head Recursion vs Tail Recursion & The Accumulator Pattern
+- **Head Recursion:** Recursive call happens *before* combining its result (`factorial n = factorial (n - 1) * n`, `sumList (x:xs) = sumList xs + x`). Pending work stays on the stack until the base case returns.
+  *(Slide typo note: Lecture 10 Page 22 is titled "Tail Recursive Sum of List" above `sumList (x:xs) = sumList xs + x`—that code is actually **head-recursive**!)*
+- **Tail Recursion:** The recursive call is the **very last operation**—no pending `+`, `*`, or `++` wraps it.
+- **Accumulator Pattern (`go ... acc` in `where`):** Carry partial results forward in an extra `acc` parameter; the base case simply returns `acc`:
+  ```haskell
+  factTR :: Integer -> Integer
+  factTR n
+    | n < 0     = error "factTR: negative input"
+    | otherwise = go n 1
+    where
+      go 0 acc = acc
+      go k acc = go (k - 1) (k * acc)
+  ```
+- **Why `reverseTR` is a double win:**
+  - Naive `reverse (x:xs) = reverse xs ++ [x]` is **$O(n^2)$** because `(++)` traverses the left list at every step.
+  - Tail-recursive `reverseTR` uses `(:)` ($O(1)$ prepend) into an accumulator, dropping total time from **$O(n^2)$ to $O(n)$**:
+    ```haskell
+    reverseTR :: [a] -> [a]
+    reverseTR xs = go xs []
+      where
+        go []     acc = acc
+        go (y:ys) acc = go ys (y : acc)
+    ```
+- **Two accumulators (`fibTR`):** Naive `fib n = fib (n-1) + fib (n-2)` takes exponential $O(2^n)$ time; `go k a b = go (k - 1) b (a + b)` computes `fibTR 50` in $O(n)$ steps!
+
+### Divide-and-Conquer & Backtracking (Lab 4)
+- **Merge Sort:** Split the list at the midpoint (`splitAt (length xs `div` 2) xs`), recursively sort each half, and `merge` two sorted lists. Handle `[]` and `[x]` as base cases so `msort` terminates!
+- **Towers of Hanoi:** Move `n - 1` disks `src -> aux`, move 1 disk `(src, dst)`, move `n - 1` disks `aux -> dst`.
+- **Subset Sum (Backtracking):** Either include `x` (reducing `target - x`) or exclude `x`:
+  ```haskell
+  subsetSum :: [Int] -> Int -> Bool
+  subsetSum _  0 = True
+  subsetSum [] _ = False
+  subsetSum (x:xs) target = subsetSum xs target || subsetSum xs (target - x)
+  ```
+- **Lab 4 Notes:** In `permutations`, filtering with `remove x xs` uses `(==)`, so the true type requires `Eq a => [a] -> [[a]]` (the Lab 4 solution omitted `Eq a =>`). In `binarySearch`, avoid list indexing `(!!)` since `(!!) :: [a] -> Int -> a` is $O(n)$ per access.
 
 ### Key Tricks for Today's Practice
-- **Comprehension $\leftrightarrow$ HOF:** Filter first (`filter p xs`), then transform (`map f ...`).
-- **`foldr` design recipe:** Replace `[]` with the base value `v` and `(x:acc)` with `f x acc`. Notice `appendF xs ys = foldr (:) ys xs` works because `foldr` replaces `[]` at the end of `xs` with `ys`!
-- **Why `reverseL` beats `reverseR`:** `foldr (\x acc -> acc ++ [x]) []` appends to the end at every step ($O(n^2)$), whereas `foldl (\acc x -> x : acc) []` prepends with `(:)` ($O(n)$).
-- **Base-10 shift in `dec2int`:** With `foldl`, each new digit `d` shifts the existing accumulator left by one decimal place: `\acc d -> acc * 10 + d`.
-- **`unfold` mental model:** Stop when `p x` is `True`; otherwise emit `h x : unfold p h t (t x)`. For `int2bin`, `p = (== 0)`, `h = (`mod` 2)`, `t = (`div` 2)`.
-- **Alternating functions (`altMap`):** Simply swap `f` and `g` on the recursive call: `altMap f g (x:xs) = f x : altMap g f xs`! For Luhn, `reverse` the card digits first so "every second digit from the right" lines up cleanly with `altMap id luhnDouble`.
+- **Base cases for `msort`:** Both `msort [] = []` and `msort [x] = [x]` are mandatory! If you omit `[x]`, `length [x] `div` 2 == 0`, so `splitAt 0 [x]` returns `([], [x])` and recurses infinitely!
+- **Negative guards on `myEven`/`myOdd`:** Handle `n < 0` with `myEven (-n)` / `myOdd (-n)` so negative inputs terminate cleanly.
+- **`maxListTR` on empty lists:** Return `Nothing` on `[]`, and seed the helper `go x xs` with the first element `x` wrapped in `Just` on `(x:xs)`.
 
 ---
 
 ## 3. Practice Questions
 
-> **Starter File:** [Day05.hs](../practise/Day05.hs) | **Run Tests:** `./tests/run_day.sh 05`
+> **Starter File:** [Day04.hs](../practise/Day04.hs) | **Run Tests:** `./tests/run_day.sh 04` (completes both Part 1 from Day 04 and today's tail-recursion/Lab 4 functions!) + self-contained `towersOfHanoi` & `subsetSum` GHCi drills.
 
-0. **Predict Before Running:**
-   - What is `foldr (-) 0 [1, 2, 3]` vs `foldl (-) 0 [1, 2, 3]`?
-   - Does `foldr (||) False (repeat True)` terminate? What about `foldl (||) False (repeat True)`?
+0. **Predict Before Running:** Predict the trace/output (or trap) for:
+   - `myEven 5` (trace the mutual calls down to `0`)
+   - `reverseTR "abc"` (trace `(xs, acc)` at each call of `go`)
+   - `fibTR 6` (trace `(k, a, b)` starting from `(6, 0, 1)`)
+   - `msort [5]` if the `[x]` base case is omitted
+   - `subsetSum [3, 7, 1, 8] 9`
    <details>
    <summary>Prediction Answers</summary>
 
-   - `foldr (-) 0 [1,2,3] = 1 - (2 - (3 - 0)) = 2`; `foldl (-) 0 [1,2,3] = ((0 - 1) - 2) - 3 = -6`.
-   - `foldr` returns `True` immediately (`True || _` ignores 2nd arg); `foldl` loops forever trying to reach `[]`.
+   - `myEven 5 -> myOdd 4 -> myEven 3 -> myOdd 2 -> myEven 1 -> myOdd 0 -> False`.
+   - `go "abc" "" -> go "bc" "a" -> go "c" "ba" -> go "" "cba" -> "cba"`.
+   - `(6,0,1) -> (5,1,1) -> (4,1,2) -> (3,2,3) -> (2,3,5) -> (1,5,8) -> (0,8,13) -> 8`.
+   - Infinite recursion (`splitAt 0 [5] == ([], [5])`).
+   - `True` (`1 + 8 == 9`).
 
    </details>
 
-1. **Comprehension to HOF:** Rewrite `[f x | x <- xs, p x]` using only `map` and `filter`.
-2. **Everything as `foldr`:** Implement these using `foldr` (no explicit recursion):
-   - `mapF :: (a -> b) -> [a] -> [b]`
-   - `filterF :: (a -> Bool) -> [a] -> [a]`
-   - `appendF :: [a] -> [a] -> [a]`
-   - `reverseR :: [a] -> [a]` and `reverseL :: [a] -> [a]` (using `foldl`) — compare their time complexities!
-   - `dec2int :: [Int] -> Int` converting `[2, 3, 4, 5]` to `2345` using `foldl`.
-3. **Unfold Pattern:** Write `unfold :: (b -> Bool) -> (b -> a) -> (b -> b) -> b -> [a]` (stops when predicate is `True`, produces head with `h`, updates seed with `t`), then use `unfold` to implement `int2bin` and `mapU`.
-4. **Pipeline Practice:** Write `altMap :: (a -> b) -> (a -> b) -> [a] -> [b]` that alternates applying two functions across a list (`altMap (+10) (+100) [0,1,2,3,4] == [10,101,12,103,14]`), then use it to implement Luhn's card check algorithm.
-5. **Debug the Broken Code:** Fix the argument-order / Luhn parity bug:
+1. **Tail Recursion & Mutual Recursion ([Day04.hs](../practise/Day04.hs)):** Implement (combining with Part 1 from Day 04):
+   - `factTR :: Integer -> Integer`
+   - `reverseTR :: [a] -> [a]`
+   - `fibTR :: Int -> Integer`
+   - `maxListTR :: Ord a => [a] -> Maybe a`
+   - `myEven :: Int -> Bool` and `myOdd :: Int -> Bool` (mutually recursive)
+2. **Divide-and-Conquer Sorting ([Day04.hs](../practise/Day04.hs)):** Implement `merge :: Ord a => [a] -> [a] -> [a]` and `msort :: Ord a => [a] -> [a]` using `splitAt (length xs `div` 2) xs`.
+3. **Lab 4 Drills (GHCi / Scratch File):** Implement and test:
+   - `towersOfHanoi :: Int -> String -> String -> String -> [(String, String)]`
+   - `subsetSum :: [Int] -> Int -> Bool`
+   - `makeUpper` / `makeLower` (from `Data.Char`) turning `"haskell"` into `"HaSkElL"`.
+4. **Debug the Broken Code:** Fix all infinite-loop or logic errors below:
    ```haskell
-   decBad = foldl (\d acc -> acc * 10 + d) 0
-   luhnBad xs = sum (altMap id luhnDouble xs) `mod` 10 == 0
+   msortBad [] = []
+   msortBad xs = merge (msortBad l) (msortBad r)
+     where (l, r) = splitAt (length xs `div` 2) xs
+
+   revSlowTR []     acc = acc
+   revSlowTR (x:xs) acc = revSlowTR xs (acc ++ [x]) -- why is this wrong AND slow?
    ```
-   <details>
-   <summary>Debug Fix</summary>
-
-   - In `foldl`, the accumulator comes **first**: `\acc d -> acc * 10 + d`.
-   - Luhn doubles every second digit *from the right*; `reverse xs` before `altMap` (e.g., `luhn [1,7,8,4] == True`, `luhn [4,7,8,3] == False`).
-
-   </details>
-
-- **Edge Cases to Test:** Empty list on `dec2int [] == 0`, `mapF`, `filterF`, `altMap`; both valid (`[1,7,8,4]`) and invalid (`[4,7,8,3]`) Luhn card numbers.
+- **Edge Cases to Test:** `factTR 0`, `fibTR 0`, `fibTR 50`, `maxListTR ([] :: [Int])`, `msort ([] :: [Int])`, `msort [42]`, `subsetSum [1,2] 0`, `subsetSum [] 5`, `towersOfHanoi 0 "A" "B" "C"`.
 
 <details>
 <summary>GHCi Verification Checks</summary>
 
 ```ghci
-> mapF (*2) [1,2,3]
-[2,4,6]
-> filterF even [1..6]
-[2,4,6]
-> dec2int [2,3,4,5]
-2345
-> altMap (+10) (+100) [0,1,2,3,4]
-[10,101,12,103,14]
+> factTR 5
+120
+> reverseTR "haskell"
+"lleksah"
+> fibTR 50
+12586269025
+> maxListTR ([] :: [Int])
+Nothing
+> maxListTR [3, 9, 2]
+Just 9
+> msort [5, 2, 9, 1, 5, 6]
+[1,2,5,5,6,9]
+> towersOfHanoi 3 "A" "B" "C"
+[("A","C"),("A","B"),("C","B"),("A","C"),("B","A"),("B","C"),("A","C")]
+> subsetSum [3, 34, 4, 12, 5, 2] 9
+True
+> makeUpper "haskell"
+"HaSkElL"
+```
+
+Run automated tests (requires Part 1 from Day 04 + today's functions):
+```bash
+./tests/run_day.sh 04
+# Day04: ALL 20 PASSED
 ```
 
 </details>
@@ -129,108 +171,91 @@ foldl f v (x:xs) = foldl f (f v x) xs
 <details>
 <summary>Solutions</summary>
 
-1. **Comprehension to HOF:**
-   ```haskell
-   compToHOF :: (a -> b) -> (a -> Bool) -> [a] -> [b]
-   compToHOF f p xs = map f (filter p xs)
-   ```
-2. **Everything as `foldr` (and `foldl`):**
-   ```haskell
-   mapF :: (a -> b) -> [a] -> [b]
-   mapF f = foldr (\x acc -> f x : acc) []
-
-   filterF :: (a -> Bool) -> [a] -> [a]
-   filterF p = foldr (\x acc -> if p x then x : acc else acc) []
-
-   appendF :: [a] -> [a] -> [a]
-   appendF xs ys = foldr (:) ys xs
-
-   -- O(n^2) because (++) traverses acc at every step:
-   reverseR :: [a] -> [a]
-   reverseR = foldr (\x acc -> acc ++ [x]) []
-
-   -- O(n) because (:) is O(1):
-   reverseL :: [a] -> [a]
-   reverseL = foldl (\acc x -> x : acc) []
-
-   dec2int :: [Int] -> Int
-   dec2int = foldl (\acc d -> acc * 10 + d) 0
-   ```
-3. **Unfold Pattern:**
-   ```haskell
-   unfold :: (b -> Bool) -> (b -> a) -> (b -> b) -> b -> [a]
-   unfold p h t x
-     | p x       = []
-     | otherwise = h x : unfold p h t (t x)
-
-   int2bin :: Int -> [Int]
-   int2bin = unfold (== 0) (`mod` 2) (`div` 2)
-
-   mapU :: (a -> b) -> [a] -> [b]
-   mapU f = unfold null (f . head) tail
-   ```
-4. **Pipeline Practice (`altMap` & Luhn):**
-   ```haskell
-   altMap :: (a -> b) -> (a -> b) -> [a] -> [b]
-   altMap _ _ []     = []
-   altMap f g (x:xs) = f x : altMap g f xs
-
-   luhnDouble :: Int -> Int
-   luhnDouble n = let d = 2 * n in if d > 9 then d - 9 else d
-
-   luhn :: [Int] -> Bool
-   luhn xs = sum (altMap id luhnDouble (reverse xs)) `mod` 10 == 0
-   ```
-
-**Alternative Solutions (Direct Recursion, without `map`/`filter`/`foldr`/`foldl`/`unfold`/`altMap`/`reverse`/`sum`):**
 ```haskell
-{-# LANGUAGE BangPatterns #-}
+-- Remaining Day04.hs definitions (combine with Part 1 from Day 04):
+merge :: Ord a => [a] -> [a] -> [a]
+merge [] ys = ys
+merge xs [] = xs
+merge (x:xs) (y:ys)
+  | x <= y    = x : merge xs (y:ys)
+  | otherwise = y : merge (x:xs) ys
 
-compToRec :: (a -> b) -> (a -> Bool) -> [a] -> [b]
-compToRec _ _ [] = []
-compToRec f p (x:xs)
-  | p x       = f x : compToRec f p xs
-  | otherwise = compToRec f p xs
-
-mapRec :: (a -> b) -> [a] -> [b]
-mapRec _ []     = []
-mapRec f (x:xs) = f x : mapRec f xs
-
-filterRec :: (a -> Bool) -> [a] -> [a]
-filterRec _ [] = []
-filterRec p (x:xs)
-  | p x       = x : filterRec p xs
-  | otherwise = filterRec p xs
-
-appendRec :: [a] -> [a] -> [a]
-appendRec []     ys = ys
-appendRec (x:xs) ys = x : appendRec xs ys
-
-reverseRec :: [a] -> [a]
-reverseRec = go []
+msort :: Ord a => [a] -> [a]
+msort []  = []
+msort [x] = [x]
+msort xs  = merge (msort left) (msort right)
   where
-    go acc []     = acc
-    go acc (x:xs) = go (x:acc) xs
+    (left, right) = splitAt (length xs `div` 2) xs
 
-dec2intRec :: [Int] -> Int
-dec2intRec = go 0
+factTR :: Integer -> Integer
+factTR n
+  | n < 0     = error "factTR: negative input"
+  | otherwise = go n 1
   where
-    go !acc []     = acc
-    go !acc (d:ds) = go (acc * 10 + d) ds
+    go 0 acc = acc
+    go k acc = go (k - 1) (k * acc)
 
-int2binRec :: Int -> [Int]
-int2binRec 0 = []
-int2binRec n = (n `mod` 2) : int2binRec (n `div` 2)
-
--- Single-pass Luhn without reverse/altMap/sum (returns sum and parity from the right):
-luhnRec :: [Int] -> Bool
-luhnRec xs = fst (go xs) `mod` 10 == 0
+reverseTR :: [a] -> [a]
+reverseTR xs = go xs []
   where
-    go []     = (0, False)
-    go (d:ds) =
-      let (s, dbl) = go ds
-          v = if dbl then (let x = 2 * d in if x > 9 then x - 9 else x) else d
-      in (s + v, not dbl)
+    go []     acc = acc
+    go (y:ys) acc = go ys (y : acc)
+
+fibTR :: Int -> Integer
+fibTR n
+  | n < 0     = error "fibTR: negative input"
+  | otherwise = go n 0 1
+  where
+    go 0 a _ = a
+    go k a b = go (k - 1) b (a + b)
+
+maxListTR :: Ord a => [a] -> Maybe a
+maxListTR []     = Nothing
+maxListTR (x:xs) = Just (go x xs)
+  where
+    go cur []     = cur
+    go cur (y:ys) = go (max cur y) ys
+
+myEven :: Int -> Bool
+myEven 0 = True
+myEven n
+  | n < 0     = myEven (-n)
+  | otherwise = myOdd (n - 1)
+
+myOdd :: Int -> Bool
+myOdd 0 = False
+myOdd n
+  | n < 0     = myOdd (-n)
+  | otherwise = myEven (n - 1)
 ```
+
+**Lab 4 & Mutual Recursion Drills:**
+```haskell
+import Data.Char (toUpper, toLower)
+
+towersOfHanoi :: Int -> String -> String -> String -> [(String, String)]
+towersOfHanoi 0 _ _ _ = []
+towersOfHanoi n src aux dst =
+  towersOfHanoi (n - 1) src dst aux
+  ++ [(src, dst)]
+  ++ towersOfHanoi (n - 1) aux src dst
+
+subsetSum :: [Int] -> Int -> Bool
+subsetSum _  0 = True
+subsetSum [] _ = False
+subsetSum (x:xs) target = subsetSum xs target || subsetSum xs (target - x)
+
+makeUpper :: String -> String
+makeUpper []     = []
+makeUpper (c:cs) = toUpper c : makeLower cs
+
+makeLower :: String -> String
+makeLower []     = []
+makeLower (c:cs) = toLower c : makeUpper cs
+```
+
+**Debug Fixes:**
+- `msortBad` lacked `msortBad [x] = [x]` (infinite loop on 1-element lists).
+- `revSlowTR` both kept original order (didn't reverse!) and used `acc ++ [x]` ($O(n^2)$); replace `acc ++ [x]` with `x : acc`.
 
 </details>

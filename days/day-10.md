@@ -1,141 +1,163 @@
-[← Previous: Day 09](day-09.md) | [Index](../README.md) | [Next: Day 11 →](day-11.md)
+[← Day 09](day-09.md) | [Index](../README.md) | [Day 11 →](day-11.md)
 
-# Day 10 — Zippers (List & Tree Contexts)
+# Day 10 — Tree Folds, Tree Maps & `Functor` (Kinds & Laws)
 
-- **Phase:** 2 — Typeclasses, Trees, Functors & Zippers
-- **Syllabus:** Week 5 (Lectures 13–15, Lab 9–10)
-- **Topics:** Zippers
-- **Target Time:** 1.5–2 hours
+- **Phase:** 2 — Higher-Order Functions, ADTs, Typeclasses, Trees & Zippers
+- **Syllabus:** Week 8 (Lecture 22 + Tree HOF synthesis from Week 7)
+- **Slides & PDFs:** [Haskell_Lecture_22.pdf](../slides/Week%208%20Lectures/Haskell_Lecture_22.pdf)
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) (§§4.3, 5.3)
+- **Target Time:** 2 hours
 
 ---
 
 ## 1. Reading Material
 
-- **Course Notes:** Week 5 Lectures 13–15 (Zippers) & Lab 9–10 (*Trees, Functors and Zippers*).
+- **Course Slides:**
+  - [Haskell_Lecture_22.pdf](../slides/Week%208%20Lectures/Haskell_Lecture_22.pdf) — Tree mapping functions (`lTMap`, `iTMap`, `mTMap`), `Functor` class (`fmap`), kinds (`*` vs `* -> *`, `Either a`), `Maybe`/`Either`/`safeDiv`/`findElement`/`safeDivideEither`, Functor laws.
 - **Supplementary Reading (Optional):**
-  - *Learn You a Haskell*: Ch. 14 (*Zippers* — *Taking a walk*, *A very simple zipper*).
-  - Haskell Wiki: *Zipper* (Huet's Zipper).
+  - *Programming in Haskell* (Hutton, 2nd ed.): Ch. 8 (§8.6 Tautology checker) & Ch. 12 (§12.1 Functors).
+  - *Learn You a Haskell for Great Good!* (LYAH): Ch. 7 (*The Functor typeclass*) & Ch. 11 (*Functors, Applicative Functors and Monoids*).
 
 ---
 
 ## 2. How It Works
 
-### Why Zippers?
-In an immutable language, updating a deep node in a tree normally requires rebuilding the path from the root. A **Zipper** turns a data structure inside-out around a **focus** (current element/subtree) plus **breadcrumbs** (the path back to the root), making local movement and edits **$O(1)$**!
+### Tree Maps & Tree Folds
+Just as `map` and `foldr` abstract recursion over lists, **tree maps** and **tree folds** replace constructors of a custom tree/AST type:
+- **Mapping over 3 tree shapes (`Lecture 22`):**
+  ```haskell
+  lTMap :: (a -> b) -> LTree a -> LTree b
+  lTMap g (LLeaf x)   = LLeaf (g x)
+  lTMap g (LNode l r) = LNode (lTMap g l) (lTMap g r)
 
-### List Zipper
-A list zipper splits a list at the cursor into `(focus/rest, reversed_prefix)`:
+  iTMap :: (a -> b) -> Tree a -> Tree b
+  iTMap _ Empty        = Empty
+  iTMap g (Node x l r) = Node (g x) (iTMap g l) (iTMap g r)
+
+  mTMap :: (a -> b) -> Rose a -> Rose b
+  mTMap g (Rose x ts) = Rose (g x) (map (mTMap g) ts)
+  ```
+  Notice how `mTMap` uses list `map` to apply `mTMap g` recursively across the list of child subtrees `ts`!
+- **Folding trees & ASTs (`Day08.hs`):**
+  - `foldTree f v` replaces `Node` with `f` and `Empty` with `v`:
+    `countNodes = foldTree (\_ l r -> 1 + l + r) 0`
+    `mirrorTree = foldTree (\x l r -> Node x r l) Empty`
+  - `foldExpr fVal fVar fAdd fMul` replaces each AST constructor, enabling `varsIn`, `prettyExpr`, `evalExpr`, and bottom-up constant folding (`simplify`).
+
+### `Functor`, Kinds (`*` vs `* -> *`) & Standard Instances
 ```haskell
-type ListZipper a = ([a], [a])
--- (remaining elements from cursor forward, elements before cursor in reverse)
-
-goForward :: ListZipper a -> Maybe (ListZipper a)
-goForward (x:xs, bs) = Just (xs, x:bs)
-goForward ([],   _)  = Nothing
-
-goBack :: ListZipper a -> Maybe (ListZipper a)
-goBack (xs, b:bs) = Just (b:xs, bs)
-goBack (_,  [])   = Nothing
+class Functor f where
+  fmap :: (a -> b) -> f a -> f b
 ```
+- **Kinds (`:k` in GHCi):**
+  - Concrete types like `Int`, `Bool`, `Maybe Int` have kind `*`.
+  - A `Functor` instance requires a **type constructor of kind `* -> *`** (takes 1 type argument to produce a concrete type).
+  - `[]`, `Maybe`, `Box`, `LTree`, and `MTree`/`Rose` all have kind `* -> *`.
+  - `Either` has kind `* -> * -> *` (takes 2 type args), so `Either` itself **cannot** be a `Functor`; **partially applied `Either e`** has kind `* -> *`, leaving `Left e` untouched and mapping only over `Right x`:
+    ```haskell
+    instance Functor (Either e) where
+      fmap _ (Left err) = Left err
+      fmap f (Right x)  = Right (f x)
+    ```
+- **Error-handling utilities (`Lecture 22`):**
+  - `safeDiv :: Int -> Int -> Maybe Int` returns `Nothing` on `0`.
+  - `findElement :: Eq a => a -> [a] -> Maybe a` returns `Nothing` or `Just y`.
+  - `safeDivideEither :: Double -> Double -> Either String Double` checks `0` (`Left "Division by zero"`), `isInfinite` (`Left "Numerical overflow"`), and `isNaN` (`Left "Not a number result"`).
 
-### Binary Tree Zipper
-To move down left or right in `data Tree a = Empty | Node a (Tree a) (Tree a)`, we record which direction we took, the parent's value, and the **sibling subtree** we didn't enter:
+### The Two Functor Laws (Exam Essential!)
+GHC does **not** verify these automatically—every valid `Functor` instance must preserve structure and obey:
+1. **Identity:** `fmap id x == x`
+2. **Composition:** `fmap (f . g) x == (fmap f . fmap g) x`
+
+**Law-breaking counterexample:**
 ```haskell
-data Crumb a
-  = LeftCrumb a (Tree a)   -- went left; saved parent value & right subtree
-  | RightCrumb a (Tree a)  -- went right; saved parent value & left subtree
-  deriving (Show, Eq)
-
-type Breadcrumbs a = [Crumb a]
-type Zipper a = (Tree a, Breadcrumbs a)
-
-goLeft :: Zipper a -> Maybe (Zipper a)
-goLeft (Node x l r, bs) = Just (l, LeftCrumb x r : bs)
-goLeft (Empty, _)       = Nothing
-
-goRight :: Zipper a -> Maybe (Zipper a)
-goRight (Node x l r, bs) = Just (r, RightCrumb x l : bs)
-goRight (Empty, _)       = Nothing
-
-goUp :: Zipper a -> Maybe (Zipper a)
-goUp (t, LeftCrumb x r  : bs) = Just (Node x t r, bs)
-goUp (t, RightCrumb x l : bs) = Just (Node x l t, bs)
-goUp (_, [])                  = Nothing
-
-modify :: (a -> a) -> Zipper a -> Zipper a
-modify f (Node x l r, bs) = (Node (f x) l r, bs)
-modify _ z                = z
-
-topMost :: Zipper a -> Zipper a
-topMost z@(_, []) = z
-topMost z         = maybe z topMost (goUp z)
+data Counter a = Counter Int a deriving (Show, Eq)
+instance Functor Counter where
+  fmap f (Counter n x) = Counter (n + 1) (f x)  -- VIOLATES both laws!
+-- fmap id (Counter 0 'a') == Counter 1 'a' /= Counter 0 'a'
 ```
-Notice how chaining movements works cleanly with `>>=` (previewing Day 23!):
-```haskell
-Just (myTree, []) >>= goLeft >>= goRight >>= Just . modify (*10)
-```
-
-### Common Pitfalls
-- **Mixing up `LeftCrumb` and `RightCrumb` fields:** When going **left**, you store the **right** subtree in `LeftCrumb`; when going **up** from `LeftCrumb x r`, the current focus `t` goes back on the **left** (`Node x t r`).
-- **Forgetting `Maybe` on `goLeft`/`goRight`/`goUp`:** Trying to move past `Empty` or above the root must fail gracefully (or return `Maybe`) rather than crashing.
 
 ### Key Tricks for Today's Practice
-- **`ListZipper` invariant:** Store `(xs, bs)` where `xs` is from the cursor forward and `bs` is the prefix *in reverse*. Moving forward/back is just moving the head from one list to the other (`O(1)`), and `toList` restores the full list with `reverse bs ++ xs`.
-- **Tree zipper mnemonic:** `LeftCrumb x r` means *"I stepped left, saving parent `x` and right sibling `r`"*, so `goUp` puts the current focus `t` back on the left: `Node x t r`.
-- **Path & search chaining:** Fold `[Dir]` over `Zipper` using `>>=` (`goLeft z >>= followPath ds`). In `findNode`, check the focus first, try the left subtree (`goLeft z >>= go`), and only fall back to the right subtree on `Nothing`.
-- **Rose tree siblings = embedded list zipper:** Each `RoseCrumb` holds `(parentValue, leftSiblingsReversed, rightSiblings)`, so moving to the next sibling shifts `c` onto `ls` and pops `r` from `rs`, and `goUpRose` rebuilds `Rose p (reverse ls ++ [c] ++ rs)`.
+- **Bottom-up `simplify` via `foldExpr` (`Day08.hs`):** Because `foldExpr` folds subtrees first, `Add (Val 1) (Val (-1))` simplifies to `Val 0` *before* `simpMul` sees it, automatically simplifying `Mul (Add (Val 1) (Val (-1))) (Var "x")` to `Val 0`!
+- **`isTautology` (`Day08.hs`):** Collect unique variables with `nub`, generate all $2^n$ Boolean assignments via `bools n`, and check `all (\env -> evalProp env p) envs`.
+- **Composing `fmap` (`Day09.hs`):** To map inside nested containers like `Maybe [Int]` or `[Tree Int]`, stack `fmap` / `map`:
+  - `incMaybeList = fmap (map (+ 1))` (or `fmap (fmap (+ 1))`)
+  - `incListTree = map (fmap (+ 1))`
 
 ---
 
 ## 3. Practice Questions
 
-> **Starter File:** [Day10.hs](../practise/Day10.hs) | **Run Tests:** `./tests/run_day.sh 10`
+> **Starter Files:** [Day08.hs](../practise/Day08.hs) & [Day09.hs](../practise/Day09.hs) | **Run Tests:** `./tests/run_day.sh 08` and `./tests/run_day.sh 09`
 
-0. **Predict Before Running:**
-   - If you are at `(Empty, [LeftCrumb 1 (Node 3 Empty Empty)])`, what does `goUp` return?
-   - What does `goForward ([], [3,2,1])` return?
+0. **Predict Before Running:** Predict the result, kind (`:k`), or error of:
+   - `:k Either` vs `:k Either String` vs `:k Maybe Int`
+   - `fmap (+1) (Left "oops" :: Either String Int)`
+   - `fmap (map (*2)) (Just [1, 2, 3])`
+   - `simplify (Mul (Add (Val 1) (Val (-1))) (Var "x"))`
+   - Does `instance Functor Tree where fmap _ Empty = Empty; fmap f (Node x l r) = Node (f x) Empty Empty` satisfy the Functor Identity law?
    <details>
    <summary>Prediction Answers</summary>
 
-   - `Just (Node 1 Empty (Node 3 Empty Empty), [])` (moving up from `Empty` is valid!).
-   - `Nothing` (no elements remain ahead of the cursor).
+   - `Either :: * -> * -> *`, `Either String :: * -> *`, `Maybe Int :: *`.
+   - `Left "oops"` (`Left` is untouched).
+   - `Just [2, 4, 6]`.
+   - `Val 0` (bottom-up folding reduces `1 + (-1)` to `0`, then `0 * x` to `0`).
+   - **No!** It drops `l` and `r`, violating `fmap id t == t` on any tree with children.
 
    </details>
 
-1. **List Zipper:**
-   - Implement `ListZipper a` with `fromList`, `toList`, `goForward`, `goBack`, `replaceHead :: a -> ListZipper a -> Maybe (ListZipper a)`, and `insertAt :: a -> ListZipper a -> ListZipper a`.
-2. **Tree Zipper Core:**
-   - Implement `Zipper a` from memory without looking at the code above: `goLeft`, `goRight`, `goUp`, `attach :: Tree a -> Zipper a -> Zipper a`, `modify`, and `topMost`.
-3. **Navigation by Path:**
-   - Define `data Dir = L | R` and write `followPath :: [Dir] -> Zipper a -> Maybe (Zipper a)`.
-   - Write `findNode :: Eq a => a -> Tree a -> Maybe (Zipper a)` that returns a zipper focused on the first node equal to `x` (BFS or DFS).
-4. **Rose Tree Zipper (Challenge):**
-   - For `data Rose a = Rose a [Rose a]`, design a `RoseCrumb a` storing `(parentValue, leftSiblingsReversed, rightSiblings)` and implement `goDownFirst`, `goRightSibling`, and `goUpRose`.
-5. **Debug the Broken Code:** Spot the classic `goUp` reconstruction bug and `findNode` search bug:
+1. **Tree, AST & Rose Folds ([Day08.hs](../practise/Day08.hs)):** Implement:
+   - Using `foldTree`: `countNodes`, `mirrorTree`, `allTree`, `mapTreeViaFold`.
+   - Using `foldExpr`: `varsIn`, `prettyExpr`, `evalExpr`, `simplify`.
+   - `isTautology :: Prop -> Bool` (truth-table evaluator for `Prop`).
+   - `foldRose :: (a -> [b] -> b) -> Rose a -> b`, `sumRose`, and `flattenRose`.
+2. **`Functor` Instances & Nested Mapping ([Day09.hs](../practise/Day09.hs)):**
+   - Write `Functor` instances for `Box`, `LTree`, `Expr`, `Result e`, and `Rose`.
+   - Implement `incMaybeList :: Maybe [Int] -> Maybe [Int]` and `incListTree :: [Tree Int] -> [Tree Int]`.
+3. **Verify Functor Laws & `safeDivideEither` (GHCi):**
+   - Test both Functor laws (`fmap id x == x` and `fmap ((+1) . (*2)) x == (fmap (+1) . fmap (*2)) x`) on `LTree`, `Result String Int`, and `Rose`.
+   - Implement `safeDivideEither :: Double -> Double -> Either String Double` handling `0`, `isInfinite`, and `isNaN`.
+4. **Debug the Broken Code:** Identify why each snippet fails to compile or violates a Functor law:
    ```haskell
-   goUpBad (t, LeftCrumb x r : bs) = Just (Node x r t, bs)
+   data Pair a b = Pair a b deriving (Show, Eq)
+   instance Functor Pair where
+     fmap f (Pair x y) = Pair x (f y)
 
-   findBad x (Node y _ _, _)
-     | x == y = ...
-   -- Bug: returns goLeft z >>= go directly without falling back to goRight on Nothing!
+   data Box' a = Box' a deriving (Show, Eq)
+   instance Functor Box' where
+     fmap f (Box' x) = Box' (f x)
+   -- Check: why does `instance Functor (Either e)` skip `Left`, and why does the Pair instance above fail?
    ```
-   <details>
-   <summary>Debug Fix</summary>
-
-   - `LeftCrumb x r` means we went **left**, so `t` must go back on the **left**: `Node x t r`.
-   - In `findNode`, match `case goLeft z >>= go of { Just f -> Just f; Nothing -> goRight z >>= go }` so a miss in the left subtree still searches the right subtree!
-
-   </details>
-
-- **Edge Cases to Test:** `goUp` at the root returns `Nothing`; invalid path `[L, R, L]` in `followPath` returns `Nothing`; `findNode` finding a value in the *right* subtree when the left subtree doesn't contain it.
+- **Edge Cases to Test:** `countNodes Empty == 0`, `allTree even Empty == True`, `simplify (Add (Val 0) (Mul (Val 1) (Var "x")))`, `isTautology (Imply (PVar 'A') (PVar 'B'))`, `fmap (+1) (Err "bad" :: Result String Int)`, `incMaybeList Nothing`.
 
 <details>
 <summary>GHCi Verification Checks</summary>
 
 ```ghci
-> let t = Node 1 (Node 2 (Node 4 Empty Empty) Empty) (Node 3 Empty Empty)
-> fmap (fst . topMost . modify (*100)) (Just (t, []) >>= goLeft >>= goLeft)
-Just (Node 1 (Node 2 (Node 400 Empty Empty) Empty) (Node 3 Empty Empty))
+> let e = Add (Var "x") (Mul (Val 2) (Val 3))
+> evalExpr (const 10) e
+16
+> simplify (Add (Val 0) (Mul (Val 1) (Var "x")))
+Var "x"
+> isTautology (Imply (PVar 'A') (PVar 'A'))
+True
+> sumRose (Rose 1 [Rose 2 [], Rose 3 []])
+6
+> fmap (*2) (Rose (1 :: Int) [Rose 2 []])
+Rose 2 [Rose 4 []]
+> incMaybeList (Just [1, 2, 3])
+Just [2,3,4]
+> incMaybeList Nothing
+Nothing
+```
+
+Run automated tests:
+```bash
+./tests/run_day.sh 08
+# Day08: ALL 13 PASSED
+./tests/run_day.sh 09
+# Day09: ALL 9 PASSED
 ```
 
 </details>
@@ -143,90 +165,112 @@ Just (Node 1 (Node 2 (Node 400 Empty Empty) Empty) (Node 3 Empty Empty))
 <details>
 <summary>Solutions</summary>
 
-1. **List Zipper:**
-   ```haskell
-   type ListZipper a = ([a], [a])
-
-   fromListZ :: [a] -> ListZipper a
-   fromListZ xs = (xs, [])
-
-   toListZ :: ListZipper a -> [a]
-   toListZ (xs, bs) = reverse bs ++ xs
-
-   goForward :: ListZipper a -> Maybe (ListZipper a)
-   goForward (x:xs, bs) = Just (xs, x:bs)
-   goForward ([],   _)  = Nothing
-
-   goBack :: ListZipper a -> Maybe (ListZipper a)
-   goBack (xs, b:bs) = Just (b:xs, bs)
-   goBack (_,  [])   = Nothing
-
-   replaceHead :: a -> ListZipper a -> Maybe (ListZipper a)
-   replaceHead y (_:xs, bs) = Just (y:xs, bs)
-   replaceHead _ ([],   _)  = Nothing
-
-   insertAt :: a -> ListZipper a -> ListZipper a
-   insertAt y (xs, bs) = (y:xs, bs)
-   ```
-2. **Tree Zipper Core:**
-   ```haskell
-   attach :: Tree a -> Zipper a -> Zipper a
-   attach t (_, bs) = (t, bs)
-   -- (goLeft, goRight, goUp, modify, topMost as in Section 2)
-   ```
-3. **Navigation by Path & Search:**
-   ```haskell
-   data Dir = L | R deriving (Show, Eq)
-
-   followPath :: [Dir] -> Zipper a -> Maybe (Zipper a)
-   followPath []     z = Just z
-   followPath (L:ds) z = goLeft z >>= followPath ds
-   followPath (R:ds) z = goRight z >>= followPath ds
-
-   findNode :: Eq a => a -> Tree a -> Maybe (Zipper a)
-   findNode x tree = go (tree, [])
-     where
-       go (Empty, _) = Nothing
-       go z@(Node y _ _, _)
-         | x == y    = Just z
-         | otherwise = case goLeft z >>= go of
-                         Just found -> Just found
-                         Nothing    -> goRight z >>= go
-   ```
-4. **Rose Tree Zipper:**
-   ```haskell
-   data Rose a = Rose a [Rose a] deriving (Show, Eq)
-   data RoseCrumb a = RoseCrumb a [Rose a] [Rose a] deriving (Show, Eq)
-   type RoseZipper a = (Rose a, [RoseCrumb a])
-
-   goDownFirst :: RoseZipper a -> Maybe (RoseZipper a)
-   goDownFirst (Rose x (c:cs), bs) = Just (c, RoseCrumb x [] cs : bs)
-   goDownFirst (Rose _ [],     _)  = Nothing
-
-   goRightSibling :: RoseZipper a -> Maybe (RoseZipper a)
-   goRightSibling (c, RoseCrumb p ls (r:rs) : bs) = Just (r, RoseCrumb p (c:ls) rs : bs)
-   goRightSibling (_, _)                          = Nothing
-
-   goUpRose :: RoseZipper a -> Maybe (RoseZipper a)
-   goUpRose (c, RoseCrumb p ls rs : bs) = Just (Rose p (reverse ls ++ [c] ++ rs), bs)
-   goUpRose (_, [])                     = Nothing
-   ```
-
-**Alternative Solutions (`followPath` and `topMost` with explicit `case` instead of `>>=` / `maybe`):**
 ```haskell
-followPathRec :: [Dir] -> Zipper a -> Maybe (Zipper a)
-followPathRec []     z = Just z
-followPathRec (L:ds) z = case goLeft z of
-  Nothing -> Nothing
-  Just z' -> followPathRec ds z'
-followPathRec (R:ds) z = case goRight z of
-  Nothing -> Nothing
-  Just z' -> followPathRec ds z'
+-- Day08.hs (implementations to fill in)
+import Data.List (nub)
 
-topMostRec :: Zipper a -> Zipper a
-topMostRec z = case goUp z of
-  Nothing -> z
-  Just z' -> topMostRec z'
+countNodes :: Tree a -> Int
+countNodes = foldTree (\_ l r -> 1 + l + r) 0
+
+mirrorTree :: Tree a -> Tree a
+mirrorTree = foldTree (\x l r -> Node x r l) Empty
+
+allTree :: (a -> Bool) -> Tree a -> Bool
+allTree p = foldTree (\x l r -> p x && l && r) True
+
+mapTreeViaFold :: (a -> b) -> Tree a -> Tree b
+mapTreeViaFold g = foldTree (\x l r -> Node (g x) l r) Empty
+
+varsIn :: Expr a -> [a]
+varsIn = foldExpr (const []) (:[]) (++) (++)
+
+prettyExpr :: Show a => Expr a -> String
+prettyExpr = foldExpr show show (\l r -> "(" ++ l ++ " + " ++ r ++ ")")
+                                (\l r -> "(" ++ l ++ " * " ++ r ++ ")")
+
+evalExpr :: (a -> Int) -> Expr a -> Int
+evalExpr env = foldExpr id env (+) (*)
+
+simplify :: Expr a -> Expr a
+simplify = foldExpr Val Var simpAdd simpMul
+  where
+    simpAdd (Val 0) r       = r
+    simpAdd l       (Val 0) = l
+    simpAdd (Val a) (Val b) = Val (a + b)
+    simpAdd l       r       = Add l r
+
+    simpMul (Val 0) _       = Val 0
+    simpMul _       (Val 0) = Val 0
+    simpMul (Val 1) r       = r
+    simpMul l       (Val 1) = l
+    simpMul (Val a) (Val b) = Val (a * b)
+    simpMul l       r       = Mul l r
+
+varsProp :: Prop -> [Char]
+varsProp (Const _)   = []
+varsProp (PVar c)    = [c]
+varsProp (Not p)     = varsProp p
+varsProp (And p q)   = varsProp p ++ varsProp q
+varsProp (Imply p q) = varsProp p ++ varsProp q
+
+bools :: Int -> [[Bool]]
+bools 0 = [[]]
+bools n = map (False :) bss ++ map (True :) bss
+  where bss = bools (n - 1)
+
+evalProp :: [(Char, Bool)] -> Prop -> Bool
+evalProp _   (Const b)   = b
+evalProp env (PVar c)    = case lookup c env of
+  Just b  -> b
+  Nothing -> error ("evalProp: unbound var " ++ [c])
+evalProp env (Not p)     = not (evalProp env p)
+evalProp env (And p q)   = evalProp env p && evalProp env q
+evalProp env (Imply p q) = not (evalProp env p) || evalProp env q
+
+isTautology :: Prop -> Bool
+isTautology p = all (\env -> evalProp env p) envs
+  where
+    vs   = nub (varsProp p)
+    envs = [zip vs bs | bs <- bools (length vs)]
+
+foldRose :: (a -> [b] -> b) -> Rose a -> b
+foldRose f (Rose x cs) = f x (map (foldRose f) cs)
+
+sumRose :: Rose Int -> Int
+sumRose = foldRose (\x rs -> x + sum rs)
+
+flattenRose :: Rose a -> [a]
+flattenRose = foldRose (\x rss -> x : concat rss)
 ```
+
+```haskell
+-- Day09.hs (Functor instances & helpers)
+instance Functor Box where
+  fmap f (Box x) = Box (f x)
+
+instance Functor LTree where
+  fmap f (LLeaf x)   = LLeaf (f x)
+  fmap f (LNode l r) = LNode (fmap f l) (fmap f r)
+
+instance Functor Expr where
+  fmap _ (Val n)   = Val n
+  fmap f (Var x)   = Var (f x)
+  fmap f (Add l r) = Add (fmap f l) (fmap f r)
+
+instance Functor (Result e) where
+  fmap _ (Err e) = Err e
+  fmap f (Ok x)  = Ok (f x)
+
+instance Functor Rose where
+  fmap f (Rose x cs) = Rose (f x) (map (fmap f) cs)
+
+incMaybeList :: Maybe [Int] -> Maybe [Int]
+incMaybeList = fmap (map (+ 1))
+
+incListTree :: [Tree Int] -> [Tree Int]
+incListTree = map (fmap (+ 1))
+```
+
+**Debug Fix:** `Pair` has kind `* -> * -> *`, so `instance Functor (Pair a)` (partially applied!) has the required kind `* -> *`.
 
 </details>

@@ -1,255 +1,301 @@
-[← Previous: Day 25](day-25.md) | [Index](../README.md) | [Next: Day 27 →](day-27.md)
+[← Day 25](day-25.md) | [Index](../README.md) | [Day 27 →](day-27.md)
 
-# Day 26 — Full Timed Mock Exam #1
+# Day 26 — Full Timed Mock Exam #1 (150-Minute Closed-Book Simulation)
 
-- **Phase:** 5 — Integration, Timed Mocks & Polishing
-- **Syllabus:** Full Weeks 1–10 (Haskell only)
-- **Target Time:** 2.5 hours (2 hr strict exam simulation + 30 min post-mortem)
+- **Phase:** 5 — Sample Paper Walkthroughs, Timed Mocks & Exam Polishing
+- **Syllabus:** Full Weeks 1–12 + `Sample Question Paper.pdf` Format
+- **Slides & PDFs:** [Sample Question Paper.pdf](../slides/Sample%20Question%20Paper/Sample%20Question%20Paper.pdf), [CEK Machine Rules.pdf](../slides/Week%2012%20Lectures/CEK%20Machine%20Rules.pdf), plus Weeks 1–12 Reference
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md)
+- **Target Time:** 150 minutes (strict closed-book simulation) + 20 minutes grading & logging
 
 ---
 
 ## 1. Reading Material
 
-- **No reading before the mock!** Simulate real exam conditions first.
-- Afterward, look up only the specific topics you struggled with in [Days 01–24](../README.md).
+- **Exam Rules Review:** Re-read [Sample Question Paper.pdf](../slides/Sample%20Question%20Paper/Sample%20Question%20Paper.pdf) Page 1 (*General Notes*).
+- **Closed-Book Rule:** Close [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) and all slides before starting the 150-minute timer. Use only your editor + GHCi (`:set -Wall`).
 
 ---
 
-## 2. How It Works — Exam Simulation Rules
+## 2. How It Works
 
-1. Open a blank directory/file `Mock1.hs` and GHCi with `:set -Wall`.
-2. Close all notes, textbooks, and past code (unless your actual exam is open-book—even then, try closed-book first to expose recall gaps!).
-3. Set a **120-minute timer**. Allocate time roughly by marks:
-   - Don't get stuck 40 minutes on one bug—write `undefined` or stub types so the rest of the file compiles!
-4. After time ends, write a **30-minute Error Log** listing:
-   - Which topics took too long?
-   - Which GHC errors slowed you down?
-   - Which edge cases did you miss?
+### Mock Exam #1 Protocol (10 × `[10]` = 100 Marks in 150 Minutes)
+1. Set a **150-minute timer** (~15 minutes per question).
+2. Answer **Q1–Q5** using the **in-scope** functions in [Day26.hs](../practise/Day26.hs) (and verify them directly in GHCi!).
+3. Answer **Q6–Q10** in a fresh `/tmp/Mock1_W10_12.hs` (and on paper/text for the induction proof & CEK trace) covering Weeks 10–12 (`Applicative`, Structural Induction, CEK R1–R5, `Monoid` + `Data.Ix`, Functional I/O).
+4. Record your score, `-Wall` warnings, and slowest questions in [ERROR_LOG.md](../ERROR_LOG.md) so [Day 27](day-27.md) repairs the exact bottlenecks.
+
+> [!IMPORTANT]
+> **In-Scope vs. Legacy Notice for [Day26.hs](../practise/Day26.hs):**
+> - **Use:** `Q1` (`rleEncode`, `rleDecode`, `longestStreak`), `Q2` (`initsF`, `NonEmpty` `Functor`/`Semigroup`), `Q3` (`Tree` `foldTree`/`Functor`, `Zipper` `goLeft`/`goRight`/`goUp`/`topMost`/`replaceSubtreeAt`), `Q4` (`Graph` `shortestUnweightedPath`, `lookAndSay`), and `Expr`/`Value`/`eval` (lexical closures `VClos`).
+> - **Skip:** `Q6 Parser` (`parensDepth`, `Alternative` parser combinators)—out of scope for COMP2312 Weeks 1–12.
+> - Because `./tests/run_day.sh 26` checks `parensDepth`, test your completed `Day26.hs` functions directly in GHCi instead of running `run_day.sh 26`.
 
 ### Key Tricks for Today's Practice
-- **Q1 (`longestStreak`):** Track `(prev, best, curr)` in a strict accumulator loop—reset `curr = 1` and update `best = max best curr` whenever `y /= prev`, and remember `max best curr` on `[]`.
-- **Q2 (`initsF` via `foldr`):** At each element `x`, prepend `[]` to the front and `map (x :)` across all existing suffixes `acc` (`foldr (\x acc -> [] : map (x :) acc) [[]]`).
-- **Q3 (`replaceSubtreeAt`):** Walk the path `'L'`/`'R'` to reach `(oldSubtree, bs)`, swap the focus to `(newT, bs)`, and call `fst . topMost`.
-- **Q4 (`shortestUnweightedPath` & `lookAndSay`):** Queue full paths `[u : path]` in BFS (the first time `target` is dequeued is guaranteed shortest!), and build `lookAndSay` lazily via `iterate` over RLE.
-- **Q6 (`parensDepth`):** Parse `many oneGroup` where `oneGroup = char '(' *> parensDepth <* char ')'` adds `1 + d`, then take `maximum . (0 :)` so empty `""` has depth `0`!
+- **Don't burn 40 minutes on one stuck question:** If a bug blocks you for > 12 minutes, stub/comment what compiles cleanly, move to the next question, and return at minute 130.
+- **Zero-warning habit:** Keep `:set -Wall` active in GHCi at all times—missing pattern cases cost easy marks.
 
 ---
 
-## 3. Practice Questions (2-Hour Full Mock Exam #1)
+## 3. Practice Questions
 
-> **Starter File:** [Day26.hs](../practise/Day26.hs) | **Run Tests:** `./tests/run_day.sh 26` | **Log Score:** [ERROR_LOG.md](../ERROR_LOG.md)
->
-> **Suggested Scoring Rubric (100 Marks):** Q1 (12) + Q2 (12) + Q3 (20) + Q4 (18) + Q5 (18) + Q6 (20).
+> **Starter File (Q1–Q5):** [Day26.hs](../practise/Day26.hs) *(test in-scope Q1–Q4 + `eval` directly in GHCi; skip `parensDepth`)*
+> **Self-Contained Script (Q6–Q10):** `/tmp/Mock1_W10_12.hs`
 
-### Q1 — Comprehensions, `zip` & Tail Recursion (15 mins)
-1. Write `rleEncode :: Eq a => [a] -> [(a, Int)]` and `rleDecode :: [(a, Int)] -> [a]` (run-length encoding).
-2. Write a tail-recursive `longestStreak :: Eq a => [a] -> Int` (length of longest consecutive identical run).
+0. **Predict Before Running (Pre-Exam 2-Minute Warmup):**
+   - What does `foldr (\x acc -> [] : map (x :) acc) [[]]` return on `[1, 2, 3]`?
+   - In `Day26.hs` `eval [] lexE` where `lexE = ((\x -> (\f -> f 5) (\y -> x)) 1)`, why must `eval` return `Right (VInt 1)` rather than a variable-lookup error?
+   - What is the `Applicative` result of `(+) <$> ZipList [1,2,3] <*> pure 10`?
+   <details>
+   <summary>Prediction Answers</summary>
 
-### Q2 — Folds & Custom Types (15 mins)
-1. Write `splitAtPred :: (a -> Bool) -> [a] -> [[a]]` or `initsF :: [a] -> [[a]]` using `foldr` (no explicit recursion).
-2. Define `newtype NonEmpty a = NE (a, [a])` and implement `Functor` and `Semigroup` (or `appendNE :: NonEmpty a -> NonEmpty a -> NonEmpty a`).
+   - `[[], [1], [1,2], [1,2,3]]` (that's `initsF`!).
+   - Because `ELam "y" (EVar "x")` captures `x -> VInt 1` in its `VClos` closure (**lexical scoping**), even though `"f"` is later applied in a scope where `"x"` isn't rebound.
+   - `ZipList [11, 12, 13]` (`pure 10` creates `ZipList (repeat 10)`).
 
-### Q3 — Trees, `Functor` & Zippers (25 mins)
-Given `data Tree a = Empty | Node a (Tree a) (Tree a)`:
-1. Implement `foldTree`, `Functor Tree`, and `TreeZipper` (`goLeft`, `goRight`, `goUp`, `topMost`).
-2. Write `replaceSubtreeAt :: [Char] -> Tree a -> Tree a -> Maybe (Tree a)` using your zipper.
+   </details>
 
-### Q4 — Graphs & Laziness (20 mins)
-1. Given `type Graph a = [(a, [a])]`, write `shortestUnweightedPath :: Eq a => Graph a -> a -> a -> Maybe [a]` using BFS.
-2. Write an infinite list `lookAndSay :: [String]` (`"1", "11", "21", "1211", "111221", ...`).
+### Mock Exam #1 Paper (100 Marks — 150 Minutes)
 
-### Q5 — Induction & Lambda Calculus (20 mins, Paper/Comments)
-1. Prove by structural induction on `xs`: `length (xs ++ ys) == length xs + length ys`.
-2. Reduce $(\lambda x.\, \lambda y.\, x\, (x\, y))\, (\lambda z.\, z\, w)\, y$ to normal form, noting $\alpha$-renaming explicitly.
+1. **Q1 `[10]` (Lists & RLE — `Day26.hs`):** Implement `rleEncode :: Eq a => [a] -> [(a, Int)]`, `rleDecode :: [(a, Int)] -> [a]`, and `longestStreak :: Eq a => [a] -> Int` (returning `0` on `[]`).
 
-### Q6 — Interpreters, Parsing & Monads (25 mins)
-1. Implement `Parser` (`Functor`, `Applicative`, `Monad`, `Alternative`) and parse balanced brackets `"(())()"` returning nesting depth (`Int`).
-2. Given `data Expr = Lit Int | Var String | Lam String Expr | App Expr Expr`, implement a lexical-closure `eval :: Env -> Expr -> Either String Value`.
+2. **Q2 `[10]` (Folds & `NonEmpty` — `Day26.hs`):** Implement `initsF :: [a] -> [[a]]` using `foldr`, plus `Functor` and `Semigroup` instances for `newtype NonEmpty a = NE (a, [a])`.
 
-- **Edge Cases to Test:** Empty input in `longestStreak [] == 0`, `rleEncode [] == []`, `parensDepth "" == [(0, "")]`, unreachable BFS target returning `Nothing`, and lexical shadowing in `eval`.
+3. **Q3 `[10]` (Trees & Zippers — `Day26.hs`):** Implement `foldTree`, `instance Functor Tree`, total `goLeft`/`goRight`/`goUp`, `topMost`, and `replaceSubtreeAt :: [Char] -> Tree a -> Tree a -> Maybe (Tree a)` (using `'L'`/`'R'` directions).
+
+4. **Q4 `[10]` (BFS Graph Path & Infinite Streams — `Day26.hs`):** Implement cycle-safe `shortestUnweightedPath :: Eq a => Graph a -> a -> a -> Maybe [a]` (returning shortest path including `start` and `goal`) and infinite stream `lookAndSay :: [String]` (`"1"`, `"11"`, `"21"`, `"1211"`, ...).
+
+5. **Q5 `[10]` (Lexical Closure Evaluator — `Day26.hs` `eval`):** Implement `eval :: Env -> Expr -> Either String Value` over `ELit`, `EVar`, `ELam`, `EApp` using lexical closures `VClos String Expr Env` (return `Left ...` on unbound variables or applying a `VInt`).
+
+6. **Q6 `[10]` (Week 10 — `Applicative`):**
+   Given `data Order = Order { oItem :: Maybe String, oQty :: Maybe Int, oPrice :: Maybe Double }`:
+   - Write `orderTotal :: Order -> Maybe (String, Double)` using `(<$>)` and `(<*>)` (return `Nothing` if any field is `Nothing` or `qty <= 0`).
+   - Using `ZipList`, write `pairwiseMaxDiff :: [Int] -> [Int] -> Int` returning the maximum `abs (a - b)` across paired elements (`0` if either list is empty).
+
+7. **Q7 `[10]` (Week 11 — Structural Induction):**
+   Given `sumList [] = 0; sumList (x:xs) = x + sumList xs`, prove by **structural induction on lists** that for all finite lists `xs :: [Int]` and `ys :: [Int]`:
+   `sumList (xs ++ ys) = sumList xs + sumList ys`.
+
+8. **Q8 `[10]` (Week 12 — CEK Machine R1–R5):**
+   Trace the complete CEK machine execution `(C | E | K)` using rules **R1–R5** for:
+   `(((\x -> \y -> y) (\a -> a)) (\b -> b)) | [] | []` *(wait—make sure you differentiate it from Day 23! Trace `((\x -> \y -> x) (\a -> a)) (\b -> b) | [] | []`)*
+   Show every transition label (`R1`–`R5`) and final closure.
+
+9. **Q9 `[10]` (Week 12 — `Monoid` & `Data.Ix`):**
+   - Define `newtype Count = Count { getCount :: Int }` with `Semigroup`/`Monoid` under addition.
+   - Write `inBoundsSum :: (Ix a) => (a, a) -> [(a, Count)] -> Int` summing counts whose key satisfies `inRange bounds k` via `mconcat`.
+
+10. **Q10 `[10]` (Week 12 — Functional I/O):**
+    Write `echoFilter :: IO ()` that uses `forM` or a recursive `do` loop to read 5 lines from stdin, skips blank lines, uses `when` to warn `"[long line]"` when `length line > 20`, and prints the kept lines numbered `1: ...` using `mapM_`.
+
+11. **Debug the Error:** Load and fix this broken Mock #1 excerpt:
+    ```haskell
+    badEval :: [(String, Value)] -> Expr -> Either String Value
+    badEval env (EApp f arg) = case badEval env f of
+      Left err -> Left err
+      Right (VClos x body _) ->
+        case badEval env arg of
+          Left err -> Left err
+          Right va -> badEval ((x, va) : env) body  -- dynamic scope bug!
+    ```
+
+- **Edge Cases to Test:**
+  - `longestStreak ([] :: [Int]) == 0`; `initsF ([] :: [Int]) == [[]]`.
+  - `replaceSubtreeAt "LL" ...` on a shallow tree returns `Nothing`.
+  - `shortestUnweightedPath [('A',['A']),('B',[])] 'A' 'B' == Nothing` (self-loop doesn't hang).
+  - `orderTotal (Order (Just "Pen") (Just 0) (Just 2.5)) == Nothing`.
 
 <details>
-<summary>Post-Mock Verification Checks</summary>
+<summary>GHCi Verification Checks</summary>
 
 ```ghci
+:l practise/Day26.hs
 > rleEncode "aaabbc"
 [('a',3),('b',2),('c',1)]
-> longestStreak [1,1,2,2,2,3]
+> rleDecode [('a',3),('b',2),('c',1)]
+"aaabbc"
+> longestStreak [1,1,2,2,2,3 :: Int]
 3
-> initsF [1,2,3]
+> initsF [1,2,3 :: Int]
 [[],[1],[1,2],[1,2,3]]
+> NE ('a',"bc") <> NE ('d',"e")
+NE ('a',"bcde")
+> replaceSubtreeAt "L" (Node 99 Empty Empty) (Node (1 :: Int) (Node 2 Empty Empty) (Node 3 Empty Empty))
+Just (Node 1 (Node 99 Empty Empty) (Node 3 Empty Empty))
+> shortestUnweightedPath [('A',['B','C']),('B',['D']),('C',['D']),('D',[])] 'A' 'D'
+Just "ABD"
 > take 5 lookAndSay
 ["1","11","21","1211","111221"]
+> eval [] (EApp (ELam "x" (EApp (ELam "f" (EApp (EVar "f") (ELit 5))) (ELam "y" (EVar "x")))) (ELit 1))
+Right (VInt 1)
 ```
 
 </details>
 
 <details>
-<summary>Solutions</summary>
+<summary>Solutions & Marking Guide</summary>
 
-### Q1 — Comprehensions, `zip` & Tail Recursion
+**Q1–Q5 (`practise/Day26.hs`):**
 ```haskell
-{-# LANGUAGE BangPatterns #-}
+import Data.List (group)
 
+-- Q1
 rleEncode :: Eq a => [a] -> [(a, Int)]
-rleEncode []     = []
-rleEncode (x:xs) = (x, 1 + length ys) : rleEncode zs
-  where (ys, zs) = span (== x) xs
+rleEncode = map (\g -> (head g, length g)) . group
 
 rleDecode :: [(a, Int)] -> [a]
 rleDecode = concatMap (\(x, n) -> replicate n x)
 
 longestStreak :: Eq a => [a] -> Int
-longestStreak []     = 0
-longestStreak (x:xs) = go x 1 1 xs
-  where
-    go _ !best !curr [] = max best curr
-    go prev !best !curr (y:ys)
-      | y == prev = go prev best (curr + 1) ys
-      | otherwise = go y (max best curr) 1 ys
-```
+longestStreak [] = 0
+longestStreak xs = maximum (map snd (rleEncode xs))
 
-### Q2 — Folds & Custom Types
-```haskell
+-- Q2
 initsF :: [a] -> [[a]]
 initsF = foldr (\x acc -> [] : map (x :) acc) [[]]
-
-newtype NonEmpty a = NE (a, [a]) deriving (Show, Eq)
 
 instance Functor NonEmpty where
   fmap f (NE (x, xs)) = NE (f x, map f xs)
 
 instance Semigroup (NonEmpty a) where
   NE (x, xs) <> NE (y, ys) = NE (x, xs ++ y : ys)
-```
 
-### Q3 — Trees, `Functor` & Zippers
-```haskell
-data Tree a = Empty | Node a (Tree a) (Tree a) deriving (Show, Eq)
-
+-- Q3
 foldTree :: (a -> b -> b -> b) -> b -> Tree a -> b
-foldTree _ v Empty        = v
-foldTree f v (Node x l r) = f x (foldTree f v l) (foldTree f v r)
+foldTree _ z Empty        = z
+foldTree f z (Node x l r) = f x (foldTree f z l) (foldTree f z r)
 
 instance Functor Tree where
-  fmap _ Empty        = Empty
-  fmap f (Node x l r) = Node (f x) (fmap f l) (fmap f r)
+  fmap f = foldTree (\x l r -> Node (f x) l r) Empty
 
--- (Using Crumb, Zipper, goLeft, goRight, goUp, topMost from Day 10)
+goLeft, goRight, goUp :: Zipper a -> Maybe (Zipper a)
+goLeft  (Node x l r, cs) = Just (l, LeftCrumb x r : cs)
+goLeft  (Empty, _)       = Nothing
+goRight (Node x l r, cs) = Just (r, RightCrumb x l : cs)
+goRight (Empty, _)       = Nothing
+goUp    (t, LeftCrumb x r : cs)  = Just (Node x t r, cs)
+goUp    (t, RightCrumb x l : cs) = Just (Node x l t, cs)
+goUp    (_, [])                  = Nothing
+
+topMost :: Zipper a -> Zipper a
+topMost z@(_, []) = z
+topMost z         = maybe z topMost (goUp z)
+
 replaceSubtreeAt :: [Char] -> Tree a -> Tree a -> Maybe (Tree a)
-replaceSubtreeAt path newT tree =
-  fst . topMost . (\(_, bs) -> (newT, bs)) <$> walk path (tree, [])
+replaceSubtreeAt dirs newSub root = go dirs (root, [])
   where
-    walk []       z = Just z
-    walk ('L':ds) z = goLeft z >>= walk ds
-    walk ('R':ds) z = goRight z >>= walk ds
-    walk _        _ = Nothing
-```
+    go []       (_, cs) = Just (fst (topMost (newSub, cs)))
+    go ('L':ds) z       = goLeft z >>= go ds
+    go ('R':ds) z       = goRight z >>= go ds
+    go _        _       = Nothing
 
-### Q4 — Graphs & Laziness
-```haskell
-type Graph a = [(a, [a])]
-
+-- Q4
 shortestUnweightedPath :: Eq a => Graph a -> a -> a -> Maybe [a]
-shortestUnweightedPath g start target = bfs [] [[start]]
+shortestUnweightedPath g start goal = bfs [[start]] [start]
   where
-    neighbors v = maybe [] id (lookup v g)
-    bfs _ [] = Nothing
-    bfs visited (path:q)
-      | curr == target      = Just (reverse path)
-      | curr `elem` visited = bfs visited q
-      | otherwise =
-          let nexts = [u : path | u <- neighbors curr, u `notElem` visited]
-          in bfs (curr : visited) (q ++ nexts)
-      where curr = head path
+    bfs [] _ = Nothing
+    bfs (path:queue) visited
+      | cur == goal = Just (reverse path)
+      | otherwise   =
+          let nbrs = [n | n <- maybe [] id (lookup cur g), n `notElem` visited]
+          in bfs (queue ++ [n : path | n <- nbrs]) (visited ++ nbrs)
+      where cur = head path
 
 lookAndSay :: [String]
-lookAndSay = iterate nextRow "1"
-  where nextRow s = concatMap (\(c, n) -> show n ++ [c]) (rleEncode s)
-```
-
-### Q5 — Induction & Lambda Calculus
-1. **Prove `length (xs ++ ys) == length xs + length ys`** (induction on `xs`):
-   - *Base (`xs = []`):* `length ([] ++ ys) = length ys = 0 + length ys = length [] + length ys` ✓
-   - *Inductive (`xs = x:xs'`):* Assume `length (xs' ++ ys) == length xs' + length ys`.
-     ```text
-       length ((x:xs') ++ ys)
-     = length (x : (xs' ++ ys))
-     = 1 + length (xs' ++ ys)
-     = 1 + (length xs' + length ys)   -- IH
-     = (1 + length xs') + length ys
-     = length (x:xs') + length ys
-     ```
-2. **Lambda Reduction:**
-   $(\lambda x.\, \lambda y.\, x\, (x\, y))\, (\lambda z.\, z\, w)\, y$
-   - Note $y$ is the outer argument and $w \neq y$ (no variable capture on substituting $x := (\lambda z.\, z\, w)$):
-   - $\to_\beta (\lambda y.\, (\lambda z.\, z\, w)\, ((\lambda z.\, z\, w)\, y))\, y$
-   - $\to_\beta (\lambda z.\, z\, w)\, ((\lambda z.\, z\, w)\, y)$
-   - $\to_\beta ((\lambda z.\, z\, w)\, y)\, w$
-   - $\to_\beta (y\, w)\, w \equiv y\, w\, w$
-
-### Q6 — Interpreters, Parsing & Monads
-*(Using `Parser` from Day 22 and `eval` from Day 19.)*
-```haskell
-parensDepth :: Parser Int
-parensDepth = maximum . (0 :) <$> many oneGroup
+lookAndSay = iterate step "1"
   where
-    oneGroup = do
-      _ <- char '('
-      d <- parensDepth
-      _ <- char ')'
-      return (1 + d)
-```
-For `eval`:
-```haskell
-type Env = [(String, Value)]
-data Expr = ELit Int | EVar String | ELam String Expr | EApp Expr Expr deriving (Show, Eq)
-data Value = VInt Int | VClos String Expr Env deriving (Show, Eq)
+    step = concatMap (\grp -> show (length grp) ++ [head grp]) . group
 
+-- Q5 (eval)
 eval :: Env -> Expr -> Either String Value
-eval _   (ELit n)      = Right (VInt n)
-eval env (EVar x)      = maybe (Left ("Unbound: " ++ x)) Right (lookup x env)
-eval env (ELam x body) = Right (VClos x body env)
-eval env (EApp f arg)  = do
+eval _   (ELit n)     = Right (VInt n)
+eval env (EVar x)     = case lookup x env of
+  Just v  -> Right v
+  Nothing -> Left ("Unbound variable: " ++ x)
+eval env (ELam x b)   = Right (VClos x b env)
+eval env (EApp f arg) = do
   vf <- eval env f
   va <- eval env arg
   case vf of
     VClos x body closEnv -> eval ((x, va) : closEnv) body
-    _                    -> Left "Cannot apply non-function"
+    VInt _               -> Left "Cannot apply an integer"
 ```
 
-**Alternative Solutions (Direct Recursion, without `span`/`concatMap`/`replicate`/`foldr`/`iterate`):**
+**Q6 (`Applicative`):**
 ```haskell
-{-# LANGUAGE BangPatterns #-}
+import Control.Applicative (ZipList(..))
 
-rleEncodeRec :: Eq a => [a] -> [(a, Int)]
-rleEncodeRec []     = []
-rleEncodeRec (x:xs) = countRun x 1 xs
-  where
-    countRun cur !n [] = [(cur, n)]
-    countRun cur !n (y:ys)
-      | y == cur  = countRun cur (n + 1) ys
-      | otherwise = (cur, n) : rleEncodeRec (y:ys)
+data Order = Order { oItem :: Maybe String, oQty :: Maybe Int, oPrice :: Maybe Double }
 
-rleDecodeRec :: [(a, Int)] -> [a]
-rleDecodeRec [] = []
-rleDecodeRec ((x, n):ps)
-  | n <= 0    = rleDecodeRec ps
-  | otherwise = x : rleDecodeRec ((x, n - 1) : ps)
+orderTotal :: Order -> Maybe (String, Double)
+orderTotal o =
+  let validQty = case oQty o of Just q | q > 0 -> Just q; _ -> Nothing
+  in (\item q p -> (item, fromIntegral q * p)) <$> oItem o <*> validQty <*> oPrice o
 
-initsRec :: [a] -> [[a]]
-initsRec []     = [[]]
-initsRec (x:xs) = [] : prependAll x (initsRec xs)
-  where
-    prependAll _ []       = []
-    prependAll y (ys:yss) = (y : ys) : prependAll y yss
-
-lookAndSayRec :: [String]
-lookAndSayRec = build "1"
-  where
-    build s = s : build (say (rleEncodeRec s))
-    say []          = []
-    say ((c, n):ps) = show n ++ [c] ++ say ps
+pairwiseMaxDiff :: [Int] -> [Int] -> Int
+pairwiseMaxDiff xs ys =
+  case getZipList ((\a b -> abs (a - b)) <$> ZipList xs <*> ZipList ys) of
+    []    -> 0
+    diffs -> maximum diffs
 ```
+
+**Q7 (Structural Induction Proof):**
+- *Base Case (`xs = []`):* `sumList ([] ++ ys) = sumList ys = 0 + sumList ys = sumList [] + sumList ys`.
+- *IH:* Assume `sumList (xs' ++ ys) = sumList xs' + sumList ys`.
+- *Inductive Step (`xs = x : xs'`):*
+  ```text
+  sumList ((x : xs') ++ ys)
+    = sumList (x : (xs' ++ ys))           [def. ++]
+    = x + sumList (xs' ++ ys)              [def. sumList]
+    = x + (sumList xs' + sumList ys)       [by IH]
+    = (x + sumList xs') + sumList ys       [associativity of +]
+    = sumList (x : xs') + sumList ys       [def. sumList]
+  ```
+
+**Q8 (CEK Trace for `((\x -> \y -> x) (\a -> a)) (\b -> b) | [] | []`):**
+```text
+   ((\x -> \y -> x) (\a -> a)) (\b -> b) | [] | []
+-> (R2) (\x -> \y -> x) (\a -> a) | [] | ([-] (\b -> b) []) : []
+-> (R2) \x -> \y -> x | [] | ([-] (\a -> a) []) : ([-] (\b -> b) []) : []
+-> (R3) cl(\x -> \y -> x, []) | [] | ([-] (\a -> a) []) : ([-] (\b -> b) []) : []
+-> (R4) \a -> a | [] | (cl(\x -> \y -> x, []) [-]) : ([-] (\b -> b) []) : []
+-> (R3) cl(\a -> a, []) | [] | (cl(\x -> \y -> x, []) [-]) : ([-] (\b -> b) []) : []
+-> (R5) \y -> x | [x -> cl(\a -> a, [])] | ([-] (\b -> b) []) : []
+-> (R3) cl(\y -> x, [x -> cl(\a -> a, [])]) | [x -> cl(\a -> a, [])] | ([-] (\b -> b) []) : []
+-> (R4) \b -> b | [] | (cl(\y -> x, [x -> cl(\a -> a, [])]) [-]) : []
+-> (R3) cl(\b -> b, []) | [] | (cl(\y -> x, [x -> cl(\a -> a, [])]) [-]) : []
+-> (R5) x | [y -> cl(\b -> b, []), x -> cl(\a -> a, [])] | []
+-> (R1) \a -> a | [] | []
+-> (R3) cl(\a -> a, []) | [] | []
+```
+
+**Q9 (`Monoid` & `Data.Ix`):**
+```haskell
+import Data.Ix (Ix(..))
+
+newtype Count = Count { getCount :: Int } deriving (Eq, Show)
+instance Semigroup Count where Count a <> Count b = Count (a + b)
+instance Monoid Count where mempty = Count 0
+
+inBoundsSum :: Ix a => (a, a) -> [(a, Count)] -> Int
+inBoundsSum bounds kvs = getCount $ mconcat [c | (k, c) <- kvs, inRange bounds k]
+```
+
+**Q10 (Functional I/O):**
+```haskell
+import Control.Monad (forM, when)
+
+echoFilter :: IO ()
+echoFilter = do
+  linesIn <- forM [1..5 :: Int] $ \i -> do
+    putStr ("Line " ++ show i ++ ": ")
+    l <- getLine
+    when (length l > 20) $ putStrLn "[long line]"
+    return l
+  let kept = filter (not . null) linesIn
+  mapM_ (\(idx, txt) -> putStrLn (show idx ++ ": " ++ txt)) (zip [1 :: Int ..] kept)
+```
+
+**Debug the Error:** `badEval` ignored the captured closure environment `closEnv` and evaluated `body` in the caller's `env` (**dynamic scoping** instead of **lexical scoping**)! Change `Right (VClos x body _)` to `Right (VClos x body closEnv)` and call `badEval ((x, va) : closEnv) body`.
 
 </details>

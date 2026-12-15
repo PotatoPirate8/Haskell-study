@@ -1,134 +1,145 @@
-[← Previous: Day 05](day-05.md) | [Index](../README.md) | [Next: Day 07 →](day-07.md)
+[← Day 05](day-05.md) | [Index](../README.md) | [Day 07 →](day-07.md)
 
-# Day 06 — Custom Types, `newtype` & Recursive Types
+# Day 06 — Standard Typeclasses & Pattern Matching
 
-- **Phase:** 1 — Core Foundations & Fluency
-- **Syllabus:** Week 4 (Lectures 10–12, Lab 7–8)
-- **Topics:** Defining Types, `newtype`, Recursive Types
+- **Phase:** 1 — Core Foundations, Recursion, Pattern Matching & Typeclasses
+- **Syllabus:** Week 4 (Lectures 11–12, Lab 4)
+- **Slides & PDFs:** [Haskell_Lecture_11.pdf](../slides/Week%204%20Lectures/Haskell_Lecture_11.pdf), [Haskell_Lecture_12.pdf](../slides/Week%204%20Lectures/Haskell_Lecture_12.pdf), [Week_4_Lab_4.pdf](../slides/Week%204%20Lectures/Week_4_Lab_4.pdf)
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) (§§2.3, 5.1)
 - **Target Time:** 1.5–2 hours
 
 ---
 
 ## 1. Reading Material
 
-- **Course Notes:** Week 4 Lectures 10–12 (Defining Types, `newtype`, Recursive Types) & Lab 7–8.
+- **Course Slides & Labs:**
+  - [Haskell_Lecture_11.pdf](../slides/Week%204%20Lectures/Haskell_Lecture_11.pdf) — Typeclasses (`=>`), `Eq`, `Ord` (`Ordering`, `compare`), `Show`, `Read` ambiguity, `Enum`, `Bounded`, `Num`, `Integral`, `Floating`, type operators vs data constructors `(,)`.
+  - [Haskell_Lecture_12.pdf](../slides/Week%204%20Lectures/Haskell_Lecture_12.pdf) — Top-down pattern matching, literals, wildcards, tuples, `(x:xs)` precedence rule, strings `(_:'a':_)`, nested patterns, comprehensions, as-patterns `@`, patterns vs guards, non-exhaustive pattern crashes.
+  - [Week_4_Lab_4.pdf](../slides/Week%204%20Lectures/Week_4_Lab_4.pdf) — Reinforcing pattern matching in recursive definitions.
 - **Supplementary Reading (Optional):**
-  - *Programming in Haskell* (Hutton): Ch. 8 (Declaring Types and Classes, §§8.1–8.4).
-  - *Learn You a Haskell*: Ch. 7 (*Making Our Own Types and Typeclasses*).
+  - *Programming in Haskell* (Hutton, 2nd ed.): Ch. 3 (§§3.8–3.9) & Ch. 4 (§4.4 Pattern matching).
+  - *Learn You a Haskell for Great Good!* (LYAH): Ch. 2 (*Typeclasses 101*) & Ch. 3 (*Pattern matching*).
 
 ---
 
 ## 2. How It Works
 
-### `type` vs `data` vs `newtype`
-Exams frequently test knowing when to use each declaration:
-
-| Keyword | Purpose | Runtime Overhead | Example |
-|---|---|---|---|
-| `type` | Type alias (interchangeable with original) | None | `type Name = String` |
-| `data` | New algebraic data type (sum & product types, $\ge 0$ constructors, $\ge 0$ fields) | Wrapper box/tag | `data Shape = Circle Double \| Rect Double Double` |
-| `newtype` | New distinct type with **exactly 1 constructor and 1 field** | **Zero** (erased at compile time) | `newtype Meters = Meters Double` |
-
-- **Why `newtype`?** Unlike `type`, `newtype` prevents accidentally mixing up units (e.g., `Meters` vs `Seconds`) and lets you define a *different* typeclass instance (like `Sum Int` vs `Product Int` for `Monoid`) without `data`'s runtime allocation cost.
-
-### Recursive Types
-A `data` declaration can refer to itself, enabling natural numbers, lists, trees, and expressions:
+### Standard Typeclasses & Static Class Constraints
+A **typeclass** is an interface specifying operations a type supports; GHC checks all class constraints **statically at compile time** using `=>`:
 ```haskell
-data Nat = Zero | Succ Nat
-  deriving (Show, Eq, Ord)
-
-nat2int :: Nat -> Int
-nat2int Zero     = 0
-nat2int (Succ n) = 1 + nat2int n
-
-addNat :: Nat -> Nat -> Nat
-addNat Zero     n = n
-addNat (Succ m) n = Succ (addNat m n)
+(==) :: Eq a => a -> a -> Bool
 ```
 
-### Parameterized & Record Types
-```haskell
-data Maybe' a = Nothing' | Just' a
-data Either' a b = Left' a | Right' b
+1. **`Eq`:** Equality (`==`, `/=`). Supported by all basic types & containers **except functions**.
+2. **`Ord` (`Eq a => Ord a`):** Total ordering (`<`, `<=`, `>`, `>=`, `min`, `max`, `compare :: a -> a -> Ordering`).
+   - `Ordering` has values `LT | EQ | GT`.
+   - Built-in rules: `False < True`; `Nothing < Just x`; lists & tuples compare lexicographically. Functions are *not* in `Ord`.
+3. **`Show`:** `show :: Show a => a -> String` (not functions).
+4. **`Read`:** `read :: Read a => String -> a`.
+   - **Ambiguity Pitfall:** Writing `read "4"` by itself fails with `Ambiguous type variable 'a' arising from a use of 'read'` because GHC doesn't know what type to parse into.
+   - **Two Fixes:** Provide a typed context (`read "5" - 2`) OR an explicit type annotation (`read "4" :: Int`, `read "[1,2,3]" :: [Int]`, `read "(3,'a')" :: (Int, Char)`).
+5. **`Enum`:** Sequential types usable in `[a..b]` ranges (`succ`, `pred`): `()`, `Bool`, `Char`, `Ordering`, `Int`, `Integer`, `Float`, `Double`.
+6. **`Bounded`:** Polymorphic constants `minBound` and `maxBound` (e.g., `maxBound :: Bool == True`, `maxBound :: (Bool, Int, Char)`).
+7. **`Num`, `Integral`, `Floating`:**
+   - `Num` (`+`, `-`, `*`, `negate`, `abs`): numeric literals are polymorphic (`20 :: Num t => t`).
+   - **Type-Mixing Pitfall:** `(5 :: Int) * (6 :: Integer)` fails because `(*)` has type `Num a => a -> a -> a` (both arguments must have the **same** type). By contrast, `5 * (6 :: Integer)` works because `5` unifies with `Integer`.
+   - `Integral`: whole numbers only (`div`, `mod`, `Int`, `Integer`); `Floating`: `sqrt`, `pi`, `Float`, `Double`.
+- **Type Operators vs Data Constructors:** `(,)` works at the *type level* to build `(Bool, Char)` and at the *value level* (`(,) True 'a' == (True, 'a')`) to build pairs.
 
--- Record syntax auto-generates field selector functions
-data Student = Student
-  { studentId   :: Int
-  , studentName :: String
-  } deriving (Show, Eq)
-```
-
-### Common Pitfalls
-- **Using `type` recursively:** `type Bad = (Int, Bad)` is **illegal** (infinite type alias). Recursive types require `data` or `newtype`.
-- **Trying `newtype` with 2 fields or 2 constructors:** `newtype Pair = Pair Int Int` fails to compile—use `data`.
-- **Forgetting `deriving (Show)`:** Without `Show`, GHCi cannot print values of your new type.
+### Pattern Matching Rules & Idioms
+Patterns are checked **top-down**, binding structure components on the first match:
+- **Literals, Variables, Wildcard `_`:**
+  ```haskell
+  nonZero :: Int -> Bool
+  nonZero 0 = False
+  nonZero _ = True
+  ```
+- **Tuples:** `addVectors (x1, y1) (x2, y2) = (x1 + x2, y1 + y2)` (much cleaner than `fst`/`snd`).
+- **Lists & Strings (`[Char]`):** `[]`, `[x]`, `(x:[])`, `(x:xs)`, `(x:y:ys)`, `(_:'a':_)` (matches strings whose 2nd character is `'a'`).
+  - **Parenthesis Rule:** Always write `head' (x:_) = x`, **never** `head' x:_ = x`! Function application binds tighter than `(:)`, so `head' x:_` is a parse error.
+- **Nested Patterns:** `thirdOfSecond (_:(_:_:x:_):_) = x` extracts the 3rd element of the 2nd sublist in one pattern!
+- **In List Comprehensions:** `[a + b | (a, b) <- xs]`.
+- **As-Patterns (`@`):** `name@pattern` keeps a handle on the whole matched value while destructuring it:
+  ```haskell
+  capital :: String -> String
+  capital ""          = "Empty string!"
+  capital whole@(x:_) = "The first letter of " ++ whole ++ " is " ++ [x]
+  ```
+- **Patterns vs Guards:** Use **pattern matching** when branching on constructor/value shape (`[]` vs `(x:xs)`, `0` vs `_`); use **guards** when branching on Boolean comparisons (`x <= y`, `null xs`).
+- **Non-Exhaustive Patterns Pitfall:** Omitting a case compiles silently (unless `-Wall` is on!) and crashes at runtime with `*** Exception: Non-exhaustive patterns in function ...`. Always enable `:set -Wall`.
 
 ### Key Tricks for Today's Practice
-- **Peano recursion on `Nat`:** Multiply `m * n` by thinking "`(m + 1) * n = n + (m * n)`", so `multNat (Succ m) n = addNat n (multNat m n)`. Guard `int2nat` with `n <= 0 = Zero` so negative numbers terminate.
-- **`Either String` short-circuiting:** Use `do` (or `(<$>)`/`(<*>)`) in `evalSafe` so a `Left "division by zero"` inside a subexpression propagates automatically without manual `case` nesting.
-- **Mirroring `[a]` in `List a`:** Every list function (`map`, `++`, conversions) maps `[]` $\leftrightarrow$ `Nil` and `(:)` $\leftrightarrow$ `Cons`.
-- **Wrapping `newtype` units:** Pattern-match `(C c)` in `toFahrenheit` and wrap the result in `F (...)` so the compiler blocks mixing raw `Double`s with `Celsius`.
+- **Three faces of `safetail` (`Day02.hs`):** Implement `safetailCond` (`if/then/else` + `null`), `safetailGuard` (`|` + `null`), and `safetailPat` (`[]` / `(_:xs)`), then compare how clean pattern matching is!
+- **`thirdPat` with `_`:** `thirdPat (_:_:x:_) = x` matches any list of length $\ge 3$ directly; add a catch-all `thirdPat _ = error ...` so `-Wall` reports zero incomplete-pattern warnings.
+- **Read & Bounded in GHCi:** Always annotate standalone `read`, `minBound`, and `maxBound` expressions (`minBound :: (Bool, Char)`).
 
 ---
 
 ## 3. Practice Questions
 
-> **Starter File:** [Day06.hs](../practise/Day06.hs) | **Run Tests:** `./tests/run_day.sh 06`
+> **Starter File:** [Day02.hs](../practise/Day02.hs) | **Run Tests:** `./tests/run_day.sh 02` + self-contained Typeclasses & As-pattern GHCi drills.
 
-0. **Predict Before Running:** Which declarations fail to compile and why?
-   - `type Ring = (Int, Ring)`
-   - `newtype Vec2 = Vec2 Double Double`
-   - `newtype Id a = Id a`
+0. **Predict Before Running:** Without GHCi, predict the result or compiler/runtime error of:
+   - `Nothing < Just (-999)`
+   - `read "42"` vs `read "42" + 1` vs `(read "42" :: Int)`
+   - `(5 :: Int) * (6 :: Integer)` vs `5 * (6 :: Integer)`
+   - `minBound :: (Bool, Char)`
+   - `(\xs -> case xs of (_:(_:x:_):_) -> x) [[1,2], [10,20,30]]`
    <details>
    <summary>Prediction Answers</summary>
 
-   - `type Ring = (Int, Ring)` fails (cycle in type synonym; recursive types require `data` or `newtype`).
-   - `newtype Vec2 = Vec2 Double Double` fails (`newtype` must have **exactly 1 constructor and 1 field**; use `data`).
-   - `newtype Id a = Id a` compiles cleanly!
+   - `Nothing < Just (-999)` $\rightarrow$ `True` (`Nothing` is always less than any `Just`).
+   - `read "42"` $\rightarrow$ compile error (`Ambiguous type variable`); `read "42" + 1` $\rightarrow$ `43` (`Num a`); `read "42" :: Int` $\rightarrow$ `42`.
+   - `(5 :: Int) * (6 :: Integer)` $\rightarrow$ compile error (cannot mix `Int` and `Integer`); `5 * (6 :: Integer)` $\rightarrow$ `30`.
+   - `minBound :: (Bool, Char)` $\rightarrow$ `(False,'\NUL')`.
+   - `30` (1st sublist `[1,2]` skipped, then 3rd element `x = 30` of `[10,20,30]`).
 
    </details>
 
-1. **Natural Numbers (`Nat`):**
-   - Define `data Nat = Zero | Succ Nat deriving (Show, Eq)`.
-   - Implement `int2nat :: Int -> Nat`, `addNat :: Nat -> Nat -> Nat`, and `multNat :: Nat -> Nat -> Nat` using `addNat`.
-2. **Safe Arithmetic with `Maybe` / `Either`:**
-   - Define `data Expr = Val Int | Add Expr Expr | Div Expr Expr`.
-   - Implement `evalSafe :: Expr -> Either String Int` returning `Left "division by zero"` if any denominator evaluates to `0`.
-3. **Custom List Type:**
-   - Define `data List a = Nil | Cons a (List a) deriving (Show, Eq)`.
-   - Write `toList :: [a] -> List a`, `fromList :: List a -> [a]`, `mapList :: (a -> b) -> List a -> List b`, and `appendList :: List a -> List a -> List a`.
-4. **`newtype` Practice:** Define `newtype Celsius = C Double` and `newtype Fahrenheit = F Double`. Write `toFahrenheit :: Celsius -> Fahrenheit` and verify GHC rejects passing a `Double` directly where `Celsius` is expected.
-5. **Debug the Broken Code:** Fix the `Either` short-circuiting and negative-`Nat` bugs:
+1. **Completing [Day02.hs](../practise/Day02.hs):** Implement all remaining functions and run `./tests/run_day.sh 02`:
+   - `safetailCond`, `safetailGuard`, `safetailPat :: [a] -> [a]`
+   - `halve :: [a] -> ([a], [a])`
+   - `thirdHT`, `thirdIdx`, `thirdPat :: [a] -> a`
+   - `mult :: Int -> Int -> Int -> Int`
+   - `applyTwice :: (a -> a) -> a -> a` and `compose :: (b -> c) -> (a -> b) -> a -> c`
+2. **Typeclass & `Ordering` Drills (GHCi):**
+   - Check `compare [1, 2] [1, 2, 0]`, `(,) True 'z'`, `succ LT`, and `maxBound :: (Bool, Int, Char)`.
+   - Parse `"[10, 20, 30]"` as `[Int]` and `"(True, 'a')"` as `(Bool, Char)` using `read`.
+3. **As-Patterns & Nested Patterns (Scratch File):**
+   - Write `capital :: String -> String` using an as-pattern `whole@(x:_)`.
+   - Write `hasSecondA :: String -> Bool` using string pattern `(_:'a':_)` (remember the catch-all `_ = False`!).
+   - Write `thirdOfSecond :: [[a]] -> a` using a nested cons pattern `(_:(_:_:x:_):_)`.
+4. **Debug the Broken Code:** Load with `:set -Wall` and fix every compiler/runtime error:
    ```haskell
-   int2natBad :: Int -> Nat
-   int2natBad 0 = Zero
-   int2natBad n = Succ (int2natBad (n - 1))
-
-   evalBad (Div l r) = case evalBad r of
-     Right 0 -> Left "division by zero"
-     Right b -> (\a -> a `div` b) <$> evalBad l
-     Left e  -> Left e
+   headBroken x:_ = x
+   badRead = read "123"
+   badMix = (5 :: Int) + (6 :: Integer)
+   partialSecond [_, x] = x
    ```
-   <details>
-   <summary>Debug Fix</summary>
-
-   - `int2natBad (-1)` diverges; guard `n <= 0 = Zero`.
-   - `evalBad` evaluates `r` before `l`—if `l` also errors (e.g., `Div (Div (Val 1) (Val 0)) (Val 0)`), standard left-to-right evaluation should report `l`'s error first (or use `do` binding `a <- evalSafe l` then `b <- evalSafe r`).
-
-   </details>
-
-- **Edge Cases to Test:** Negative `Int` passed to `int2nat`, nested division by zero (`Div (Val 10) (Add (Val 2) (Val (-2)))`), and empty `Nil` list conversions.
+- **Edge Cases to Test:** `safetailCond []`, `safetailGuard []`, `safetailPat []`, `halve []`, `halve [1]`, `hasSecondA ""`, `hasSecondA "a"`, `hasSecondA "ba"`, `capital ""`.
 
 <details>
 <summary>GHCi Verification Checks</summary>
 
 ```ghci
-> nat2int (multNat (int2nat 3) (int2nat 4))
-12
-> evalSafe (Div (Val 10) (Add (Val 2) (Val (-2))))
-Left "division by zero"
-> evalSafe (Div (Val 10) (Val 2))
-Right 5
+> safetailPat ([] :: [Int])
+[]
+> thirdPat [10, 20, 30, 40]
+30
+> capital "Haskell"
+"The first letter of Haskell is H"
+> hasSecondA "cat"
+True
+> hasSecondA "a"
+False
+> thirdOfSecond [[1], [10, 20, 30, 40]]
+30
+```
+
+Run automated tests:
+```bash
+./tests/run_day.sh 02
+# Day02: ALL 15 PASSED
 ```
 
 </details>
@@ -136,85 +147,73 @@ Right 5
 <details>
 <summary>Solutions</summary>
 
-1. **Natural Numbers (`Nat`):**
-   ```haskell
-   data Nat = Zero | Succ Nat deriving (Show, Eq)
-
-   nat2int :: Nat -> Int
-   nat2int Zero     = 0
-   nat2int (Succ n) = 1 + nat2int n
-
-   int2nat :: Int -> Nat
-   int2nat n
-     | n <= 0    = Zero
-     | otherwise = Succ (int2nat (n - 1))
-
-   addNat :: Nat -> Nat -> Nat
-   addNat Zero     n = n
-   addNat (Succ m) n = Succ (addNat m n)
-
-   multNat :: Nat -> Nat -> Nat
-   multNat Zero     _ = Zero
-   multNat (Succ m) n = addNat n (multNat m n)
-   ```
-2. **Safe Arithmetic with `Either`:**
-   ```haskell
-   data Expr = Val Int | Add Expr Expr | Div Expr Expr deriving (Show, Eq)
-
-   evalSafe :: Expr -> Either String Int
-   evalSafe (Val n)   = Right n
-   evalSafe (Add l r) = (+) <$> evalSafe l <*> evalSafe r
-   evalSafe (Div l r) = do
-     a <- evalSafe l
-     b <- evalSafe r
-     if b == 0 then Left "division by zero" else Right (a `div` b)
-   ```
-3. **Custom List Type:**
-   ```haskell
-   data List a = Nil | Cons a (List a) deriving (Show, Eq)
-
-   toList :: [a] -> List a
-   toList []     = Nil
-   toList (x:xs) = Cons x (toList xs)
-
-   fromList :: List a -> [a]
-   fromList Nil         = []
-   fromList (Cons x xs) = x : fromList xs
-
-   mapList :: (a -> b) -> List a -> List b
-   mapList _ Nil         = Nil
-   mapList f (Cons x xs) = Cons (f x) (mapList f xs)
-
-   appendList :: List a -> List a -> List a
-   appendList Nil         ys = ys
-   appendList (Cons x xs) ys = Cons x (appendList xs ys)
-   ```
-4. **`newtype` Practice:**
-   ```haskell
-   newtype Celsius    = C Double deriving (Show, Eq)
-   newtype Fahrenheit = F Double deriving (Show, Eq)
-
-   toFahrenheit :: Celsius -> Fahrenheit
-   toFahrenheit (C c) = F (c * 9 / 5 + 32)
-   -- Passing 100.0 directly to toFahrenheit fails to typecheck:
-   -- Couldn't match expected type 'Celsius' with actual type 'Double'
-   ```
-
-**Alternative Solution (`evalSafe` with explicit `case` pattern matching instead of `<$>`/`<*>`/`do`):**
 ```haskell
-evalSafeRec :: Expr -> Either String Int
-evalSafeRec (Val n)   = Right n
-evalSafeRec (Add l r) = case evalSafeRec l of
-  Left err -> Left err
-  Right a  -> case evalSafeRec r of
-    Left err -> Left err
-    Right b  -> Right (a + b)
-evalSafeRec (Div l r) = case evalSafeRec l of
-  Left err -> Left err
-  Right a  -> case evalSafeRec r of
-    Left err -> Left err
-    Right 0  -> Left "division by zero"
-    Right b  -> Right (a `div` b)
+-- Day02.hs
+module Day02 where
+
+safetailCond :: [a] -> [a]
+safetailCond xs = if null xs then [] else tail xs
+
+safetailGuard :: [a] -> [a]
+safetailGuard xs
+  | null xs   = []
+  | otherwise = tail xs
+
+safetailPat :: [a] -> [a]
+safetailPat []     = []
+safetailPat (_:xs) = xs
+
+halve :: [a] -> ([a], [a])
+halve xs = splitAt (length xs `div` 2) xs
+
+thirdHT :: [a] -> a
+thirdHT xs = head (tail (tail xs))
+
+thirdIdx :: [a] -> a
+thirdIdx xs = xs !! 2
+
+thirdPat :: [a] -> a
+thirdPat (_:_:x:_) = x
+thirdPat _         = error "thirdPat: fewer than 3 elements"
+
+mult :: Int -> Int -> Int -> Int
+mult x y z = x * y * z
+
+applyTwice :: (a -> a) -> a -> a
+applyTwice f x = f (f x)
+
+compose :: (b -> c) -> (a -> b) -> a -> c
+compose f g x = f (g x)
+```
+
+**As-Patterns, Nested Patterns & Debug Fixes:**
+```haskell
+capital :: String -> String
+capital ""          = "Empty string!"
+capital whole@(x:_) = "The first letter of " ++ whole ++ " is " ++ [x]
+
+hasSecondA :: String -> Bool
+hasSecondA (_:'a':_) = True
+hasSecondA _         = False
+
+thirdOfSecond :: [[a]] -> a
+thirdOfSecond (_:(_:_:x:_):_) = x
+thirdOfSecond _               = error "thirdOfSecond: shape too small"
+
+-- Debug fixes:
+headFixed :: [a] -> a
+headFixed (x:_) = x
+headFixed []    = error "headFixed: empty list"
+
+goodRead :: Int
+goodRead = read "123"
+
+goodMix :: Integer
+goodMix = 5 + (6 :: Integer)
+
+totalSecond :: [a] -> a
+totalSecond (_:x:_) = x
+totalSecond _       = error "totalSecond: fewer than 2 elements"
 ```
 
 </details>

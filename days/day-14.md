@@ -1,236 +1,240 @@
-[← Previous: Day 13](day-13.md) | [Index](../README.md) | [Next: Day 15 →](day-15.md)
+[← Day 13](day-13.md) | [Index](../README.md) | [Day 15 →](day-15.md)
 
-# Day 14 — Equational Reasoning & Structural Induction
+# Day 14 — Inductive Graphs (FGL: `Context`, `embed`, `(&)`, `match`, `gmap`)
 
-- **Phase:** 3 — Graphs, Proofs, Laziness & Lambda Calculus
-- **Syllabus:** Week 6–7 (Lectures 16–21, Lab 11–14)
-- **Topics:** Equational Reasoning, Structural Induction, Example of Structural Induction
-- **Target Time:** 1.5–2 hours
+- **Phase:** 3 — Graphs & Applicatives
+- **Syllabus:** Week 10 (`Haskell_Lecture_25.pdf` + 2 Inductive Graph PDFs)
+- **Slides & PDFs:** [Haskell_Lecture_25.pdf](../slides/Week%2010%20Lectures/Haskell_Lecture_25.pdf), [Example Graph using Inductive Approach.pdf](../slides/Week%2010%20Lectures/Example%20Graph%20using%20Inductive%20Approach.pdf), [Example Decomposing Graph using Inductive Approach.pdf](../slides/Week%2010%20Lectures/Example%20Decomposing%20Graph%20using%20Inductive%20Approach.pdf)
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) (§7.4)
+- **Target Time:** 2 hours
 
 ---
 
 ## 1. Reading Material
 
-- **Course Notes:** Week 6 Lectures 16–18 (Equational Reasoning, Structural Induction) & Week 7 Lectures 19–21 (Example of Structural Induction) & Lab 11–14.
-- **Supplementary Reading (Optional):**
-  - *Programming in Haskell* (Hutton): Ch. 16 (Reasoning About Programs).
+- **Course Notes:** [Haskell_Lecture_25.pdf](../slides/Week%2010%20Lectures/Haskell_Lecture_25.pdf), [Example Graph using Inductive Approach.pdf](../slides/Week%2010%20Lectures/Example%20Graph%20using%20Inductive%20Approach.pdf), and [Example Decomposing Graph using Inductive Approach.pdf](../slides/Week%2010%20Lectures/Example%20Decomposing%20Graph%20using%20Inductive%20Approach.pdf).
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md §7.4](../SYNTAX_AND_TECHNIQUES.md#74-three-graph-representations-w9-l24-w10-l25-cycex-index-inddecomp).
 
 ---
 
 ## 2. How It Works
 
-### Equational Reasoning
-Because Haskell functions are pure, any function definition `f x = expr` is a **true mathematical equation**—you can replace `f e` with `expr[x := e]` (or work backwards!) anywhere without worrying about side effects.
+### Inductive Graphs: Lists Generalized to Graphs
+The **Functional Graph Library (FGL)** (`Data.Graph.Inductive.Graph`) models graphs **inductively**, just like lists (`[]` and `(:)`), except insertion order is flexible and edges can connect to already-present nodes:
 
-Example — proving `double (x + y) = double x + double y` given `double n = n + n`:
-```text
-  double (x + y)
-=   { applying double }
-  (x + y) + (x + y)
-=   { associativity & commutativity of (+) }
-  (x + x) + (y + y)
-=   { unapplying double }
-  double x + double y
-```
+| List Concept | Inductive Graph Equivalent | Meaning |
+|---|---|---|
+| `[]` | `empty` | Empty graph |
+| `(:)` (`x : xs`) | `embed` / `(&)` (`ctx & g`) | Insert node `v` together with its `Context` |
+| `null xs` | `isEmpty g` | Check if graph has no nodes |
+| `uncons xs` | `matchAny g` | Peel off an arbitrary node's `Context` + remaining graph |
+| lookup + delete | `match v g` | Extract specific node `v`'s `Context` + remaining graph |
 
-### Structural Induction Templates
-To prove a property $P(x)$ for **all finite** values of an algebraic data type:
-
-**1. Lists `[a]`:**
-- **Base case:** Prove $P(\text{[]})$.
-- **Inductive case:** Assume $P(xs)$ (**Inductive Hypothesis, IH**), then prove $P(x : xs)$ for an arbitrary $x$ and $xs$.
-
-**2. Natural Numbers `Nat`:**
-- **Base case:** Prove $P(\text{Zero})$.
-- **Inductive case:** Assume $P(n)$ (IH), prove $P(\text{Succ } n)$.
-
-**3. Binary Trees `Tree a`:**
-- **Base case:** Prove $P(\text{Empty})$.
-- **Inductive case:** Assume **both** $P(l)$ and $P(r)$ (IH), prove $P(\text{Node } x\ l\ r)$.
-
-### Worked Example: `map f (xs ++ ys) == map f xs ++ map f ys`
-Given:
+### Core FGL Types
 ```haskell
-[]     ++ ys = ys                  -- (++).1
-(x:xs) ++ ys = x : (xs ++ ys)      -- (++).2
-map f []     = []                  -- map.1
-map f (x:xs) = f x : map f xs      -- map.2
+type Node        = Int
+type Adj b       = [(b, Node)]              -- [(edgeLabel, neighborNode)]
+type Context a b = (Adj b, Node, a, Adj b)  -- (incoming, nodeID, nodeLabel, outgoing)
+type Decomp a b  = (Maybe (Context a b), Gr a b)
 ```
-- **Base case (`xs = []`):**
-  - LHS: `map f ([] ++ ys)` $\stackrel{\text{(++).1}}{=}$ `map f ys`
-  - RHS: `map f [] ++ map f ys` $\stackrel{\text{map.1}}{=}$ `[] ++ map f ys` $\stackrel{\text{(++).1}}{=}$ `map f ys` ✓
-- **Inductive case (`xs = x:xs'`):**
-  - IH: `map f (xs' ++ ys) == map f xs' ++ map f ys`
-  - LHS:
-    ```text
-      map f ((x:xs') ++ ys)
-    =   { (++).2 }
-      map f (x : (xs' ++ ys))
-    =   { map.2 }
-      f x : map f (xs' ++ ys)
-    =   { IH }
-      f x : (map f xs' ++ map f ys)
-    =   { (++).2 backwards }
-      (f x : map f xs') ++ map f ys
-    =   { map.2 backwards }
-      map f (x:xs') ++ map f ys
-    ```
-    Matches RHS! ✓
+Read `(inAdj, v, label, outAdj)` carefully:
+- `inAdj :: [(b, Node)]`: incoming edges **from** other nodes **to** `v` (`other -> v`).
+- `v :: Node`: unique integer vertex ID.
+- `label :: a`: value stored at node `v`.
+- `outAdj :: [(b, Node)]`: outgoing edges **from** `v` **to** other nodes (`v -> other`).
 
-### Common Pitfalls
-- **Forgetting to state the Inductive Hypothesis clearly** (or changing universally quantified variables inside IH when a lemma needs generalization).
-- **Accumulator generalization:** Trying to prove `fastRev xs == reverse xs` fails directly unless you generalize to `fastRevAcc xs acc == reverse xs ++ acc` and prove *that* for all `acc`!
+### Building Graphs with `embed` and `(&)`
+In FGL (`SimpleGraph.hs` / `GraphDecomposition.hs`):
+```haskell
+graph :: Gr Char String
+graph = embed ([("down", 2)], 3, 'c', [("up", 1)])
+      $ embed ([("right", 1)], 2, 'b', [("left", 1)])
+      $ embed ([], 1, 'a', [])
+      $ empty
 
-### Key Tricks for Today's Practice
-- **Always choose the induction variable wisely:** In `(xs ++ ys) ++ zs`, `(++)` pattern-matches on its *first* argument, so induct on `xs` (not `ys` or `zs`!).
-- **Working backwards from LHS to RHS:** In the inductive step, simplify the LHS using definitions until the Inductive Hypothesis pattern appears, apply the IH, then apply definitions in reverse to match the RHS.
-- **Prove helper lemmas separately:** In `inorder (mirror t) == reverse (inorder t)`, `inorder` concatenates lists with `(++)`, so first note/prove `reverse (as ++ bs) == reverse bs ++ reverse as`.
-- **Generalize before inducting on accumulators:** Never try to prove `revAcc xs [] == reverse xs` directly—the accumulator changes in the recursive call (`revAcc xs (x:acc)`), so state the IH with **universally quantified `acc`** (`∀ acc. revAcc xs acc == reverse xs ++ acc`), then plug in `acc = []` at the end!
+-- Or with infix (&) (precedence 5, right-associative):
+graph2 :: Gr Char String
+graph2 = ([("hello", 1)], 2, 'b', []) &
+         ([], 1, 'a', []) &
+         empty
+```
+Notice how edges between `2` and `1` are attached when `2` is embedded on top of `1`: node `1`'s initial context had `([], 1, 'a', [])`, and the edges mentioning `1` live in the contexts of `2` and `3`!
+
+### Why Structural Graph Recursion Terminates Without `visited`
+When you decompose a graph with `match v g`:
+```haskell
+case match v g of
+  (Nothing, g')              -> ... -- v not in g (already visited or absent)
+  (Just (_, _, _, outs), g') -> ... -- v AND all edges touching v are removed from g'!
+```
+Because **`g'` strictly shrinks** (node `v` and every edge incident to `v` are removed), DFS and BFS over `Gr a b` **cannot revisit `v`**, so cycles terminate automatically via structural recursion—just like `dfsInd` in `Day13.hs`:
+```haskell
+dfsInd :: [Node] -> Gr a b -> [Node]
+dfsInd []     _     = []
+dfsInd _      Empty = []
+dfsInd (v:vs) g =
+  case match v g of
+    (Nothing, g')             -> dfsInd vs g'
+    (Just (_, _, _, out), g') -> v : dfsInd (map snd out ++ vs) g'
+```
+And `gmap` transforms every node context just like `map` over lists:
+```haskell
+gmap :: (Context a b -> Context c d) -> Gr a b -> Gr c d
+```
+
+### Key Tricks & Pitfalls
+- **Standalone `Day13.hs` vs external `fgl` package:** You do **not** need to install `fgl` to run `Day13.hs`! `practise/Day13.hs` defines `data Gr a b = Empty | Context a b :& Gr a b` (`infixr 5 :&`) directly in pure Haskell.
+- **Crucial `match` invariant:** In `cycleGr` (`TestDay13.hs`), node `1` is at the outside (`([], 1, 'a', []) :& ...`) while nodes `2` and `3` inside `rest` hold edges referencing `1` (`([((), 1)], 2, ...)` and `([((), 2)], 3, 'c', [((), 1)])`). Therefore, `match target` **must** collect edges referencing `target` from **both** outer contexts *and* inner `rest` contexts (and strip `target` from all remaining contexts in `g'`), flipping `in` vs `out` perspective:
+  - If node `u`'s `ins` contains `(b, target)` (meaning `target -> u`), that becomes `(b, u)` in `target`'s **`outs`**!
+  - If node `u`'s `outs` contains `(b, target)` (meaning `u -> target`), that becomes `(b, u)` in `target`'s **`ins`**!
+- **`dfsInd` vs `bfsInd`:** The only difference is stack vs queue order in the frontier:
+  - DFS prepends neighbors: `map snd out ++ vs`
+  - BFS appends neighbors: `vs ++ map snd out`
+- **`matchAny` in Lecture 25 vs `Example Decomposing Graph` PDF:** Lecture 25 writes `(c, g') = matchAny g` (returning `(Context a b, Gr a b)` assuming non-empty `g`), whereas `Example Decomposing Graph` uses `case match v g of (Nothing, g') -> ...; (Just ctx, g') -> ...` for safe `Maybe` decomposition.
+- **`grev` (Graph Reversal):** Reversing every edge in a graph simply swaps incoming and outgoing adjacency lists in every context: `gmap (\(ins, v, lbl, outs) -> (outs, v, lbl, ins))`.
 
 ---
 
 ## 3. Practice Questions
 
-> **Starter File:** [Day14.hs](../practise/Day14.hs) | **Run Tests:** `./tests/run_day.sh 14`
+> **Starter File:** [Day13.hs](../practise/Day13.hs) | **Run Tests:** `./tests/run_day.sh 13` (**Direct Match**)
 
-0. **Predict Before Running:**
-   - Why should you induct on `xs` (not `zs`) to prove `(xs ++ ys) ++ zs == xs ++ (ys ++ zs)`?
-   - Why can't you prove `revAcc xs [] == reverse xs` directly by induction on `xs` without generalizing `[]` to `acc`?
+0. **Predict Before Running:** Given `cycleGr` from `TestDay13.hs`:
+   ```haskell
+   cycleGr = ([], 1, 'a', [])
+          :& ([((), 1)], 2, 'b', [])
+          :& ([((), 2)], 3, 'c', [((), 1)])
+          :& Empty
+   ```
+   Without opening GHCi, predict:
+   - What is `match 1 cycleGr`? (Specifically, what are node `1`'s incoming and outgoing edges?)
+   - What does `dfsInd [1] cycleGr` return?
+   - What are `indeg 1 cycleGr` and `outdeg 1 (grev cycleGr)`?
    <details>
    <summary>Prediction Answers</summary>
 
-   - `(++)` pattern-matches on its *first* argument (`[]` and `x:xs`), so inducting on `xs` unlocks `(++).1` and `(++).2` immediately.
-   - In the inductive step `revAcc (x:xs) [] = revAcc xs [x]`, the second argument is `[x]`, not `[]`, so an IH restricted to `[]` doesn't apply!
+   - `Just (([((), 3)], 1, 'a', [((), 2)]), ...)` — edge `3 -> 1` comes from node `3`'s `outs`, and edge `1 -> 2` comes from node `2`'s `ins`; node `1` is stripped from nodes `2` and `3` in the remaining graph.
+   - `[1, 2, 3]` (after matching `1`, `1` is removed from `g'`, so when `3` pushes `1` back onto the frontier, `match 1` returns `Nothing` and stops!).
+   - Both equal `1`.
 
    </details>
 
-Write out full step-by-step proofs (labeling every rule/IH used), and write quick test properties in GHCi to verify each equation on sample inputs:
-
-1. **List Associativity:** Prove `(xs ++ ys) ++ zs == xs ++ (ys ++ zs)` by structural induction on `xs`.
-2. **Map Fusion:** Prove `map f (map g xs) == map (f . g) xs`.
-3. **Tree Size & Mirror:** Given `mirror Empty = Empty` and `mirror (Node x l r) = Node x (mirror r) (mirror l)`, prove:
-   - `mirror (mirror t) == t`
-   - `size (mirror t) == size t`
-   - `inorder (mirror t) == reverse (inorder t)` (you will need `reverse (as ++ bs) == reverse bs ++ reverse as` as a lemma!).
-4. **Accumulator Proof:** Prove `revAcc xs acc == reverse xs ++ acc` where `revAcc [] acc = acc` and `revAcc (x:xs) acc = revAcc xs (x:acc)`, then deduce `revAcc xs [] == reverse xs`.
-5. **Debug the Broken Proof:** Spot the hidden circularity/gap in this inductive step for `inorder (mirror t) == reverse (inorder t)`:
-   ```text
-   IH: inorder (mirror l) == reverse (inorder l)
-   ...
-   = reverse (inorder r) ++ [x] ++ reverse (inorder l)
-   = reverse (inorder l ++ [x] ++ inorder r)   -- (no justification!)
+1. **Core Inductive Primitives (`Day13.hs`):** Implement `isEmpty :: Gr a b -> Bool`, `match :: Node -> Gr a b -> (Maybe (Context a b), Gr a b)`, `ufold :: (Context a b -> c -> c) -> c -> Gr a b -> c`, and `nodes :: Gr a b -> [Node]`.
+2. **Traversals & Degrees (`Day13.hs`):** Implement `bfsInd :: [Node] -> Gr a b -> [Node]`, `indeg :: Node -> Gr a b -> Int`, and `outdeg :: Node -> Gr a b -> Int`.
+3. **Graph Transformations (`Day13.hs`):** Implement `gmap :: (Context a b -> Context c d) -> Gr a b -> Gr c d` and `grev :: Gr a b -> Gr a b`.
+4. **Reachability by Decomposition (GHCi Drill):** Using `match`, write `hasPathInd :: Node -> Node -> Gr a b -> Bool` that checks if a directed path exists from `src` to `dst` in $O(|V| + |E|)$ without any separate `visited` list.
+5. **Debug the Broken Code:** This naive `match` fails on `cycleGr` in `Day13`. Explain why and fix it:
+   ```haskell
+   matchBroken :: Node -> Gr a b -> (Maybe (Context a b), Gr a b)
+   matchBroken _ Empty = (Nothing, Empty)
+   matchBroken v (c@(_, u, _, _) :& rest)
+     | v == u    = (Just c, rest)
+     | otherwise = let (res, r') = matchBroken v rest in (res, c :& r')
    ```
-   <details>
-   <summary>Debug Fix</summary>
-
-   - You must state and use the **reverse-append lemma** `reverse (as ++ bs) == reverse bs ++ reverse as` (along with `reverse [x] == [x]` and associativity of `(++)`) to justify that step!
-
-   </details>
-
-- **Edge Cases to Test (in `Day14.hs`):** Empty lists/trees (`[]`, `Empty`), singletons, and non-symmetric trees (where `mirror t /= t`).
+- **Edge Cases to Test:** `isEmpty Empty`; `match 99 cycleGr` (missing node); `dfsInd [99] cycleGr`; `indeg`/`outdeg` of a missing node; `grev Empty`.
 
 <details>
-<summary>GHCi Property Sanity Check Pattern</summary>
+<summary>GHCi Verification Checks</summary>
 
-```haskell
-prop_mapFusion :: (Eq c) => (b -> c) -> (a -> b) -> [a] -> Bool
-prop_mapFusion f g xs = map f (map g xs) == map (f . g) xs
+```ghci
+> :l practise/Day13.hs
+> let cycleGr = ([], 1, 'a', []) :& ([((), 1)], 2, 'b', []) :& ([((), 2)], 3, 'c', [((), 1)]) :& Empty
+> nodes cycleGr
+[1,2,3]
+> dfsInd [1] cycleGr
+[1,2,3]
+> bfsInd [1] cycleGr
+[1,2,3]
+> (indeg 1 cycleGr, outdeg 1 (grev cycleGr))
+(1,1)
+> fst (match 99 cycleGr)
+Nothing
 ```
-Run `all (prop_mapFusion (+1) (*2)) [[], [1], [1,2,3,4]]` in GHCi to sanity-check before writing the proof.
 
 </details>
 
 <details>
 <summary>Solutions</summary>
 
-1. **List Associativity: `(xs ++ ys) ++ zs == xs ++ (ys ++ zs)`** (induction on `xs`):
-   - **Base case (`xs = []`):**
-     - LHS: `([] ++ ys) ++ zs` $\stackrel{\text{(++).1}}{=}$ `ys ++ zs`
-     - RHS: `[] ++ (ys ++ zs)` $\stackrel{\text{(++).1}}{=}$ `ys ++ zs` ✓
-   - **Inductive case (`xs = x:xs'`):** Assume IH: `(xs' ++ ys) ++ zs == xs' ++ (ys ++ zs)`.
-     ```text
-       ((x:xs') ++ ys) ++ zs
-     =   { (++).2 }
-       (x : (xs' ++ ys)) ++ zs
-     =   { (++).2 }
-       x : ((xs' ++ ys) ++ zs)
-     =   { IH }
-       x : (xs' ++ (ys ++ zs))
-     =   { (++).2 backwards }
-       (x:xs') ++ (ys ++ zs)
-     ```
-     Matches RHS! ✓
+1. **Core Primitives (`Day13.hs`):**
+   ```haskell
+   isEmpty :: Gr a b -> Bool
+   isEmpty Empty = True
+   isEmpty _     = False
 
-2. **Map Fusion: `map f (map g xs) == map (f . g) xs`** (induction on `xs`):
-   - **Base case (`xs = []`):**
-     - LHS: `map f (map g [])` $\stackrel{\text{map.1}}{=}$ `map f []` $\stackrel{\text{map.1}}{=}$ `[]`
-     - RHS: `map (f . g) []` $\stackrel{\text{map.1}}{=}$ `[]` ✓
-   - **Inductive case (`xs = x:xs'`):** Assume IH: `map f (map g xs') == map (f . g) xs'`.
-     ```text
-       map f (map g (x:xs'))
-     =   { map.2 }
-       map f (g x : map g xs')
-     =   { map.2 }
-       f (g x) : map f (map g xs')
-     =   { IH }
-       f (g x) : map (f . g) xs'
-     =   { definition of (.) }
-       (f . g) x : map (f . g) xs'
-     =   { map.2 backwards }
-       map (f . g) (x:xs')
-     ```
-     Matches RHS! ✓
+   ufold :: (Context a b -> c -> c) -> c -> Gr a b -> c
+   ufold _ z Empty = z
+   ufold f z g@((_, v, _, _) :& _) =
+     case match v g of
+       (Nothing, _) -> z
+       (Just c, g') -> f c (ufold f z g')
 
-3. **Tree Size & Mirror** (induction on `t :: Tree a`):
-   - **`mirror (mirror t) == t`:**
-     - *Base (`Empty`):* `mirror (mirror Empty) = mirror Empty = Empty` ✓
-     - *Inductive (`Node x l r`):* Assume `mirror (mirror l) == l` and `mirror (mirror r) == r`:
-       ```text
-         mirror (mirror (Node x l r))
-       = mirror (Node x (mirror r) (mirror l))
-       = Node x (mirror (mirror l)) (mirror (mirror r))
-       = Node x l r   -- by both IHs
-       ```
-   - **`size (mirror t) == size t`** (with `size Empty = 0`, `size (Node _ l r) = 1 + size l + size r`):
-     - *Base (`Empty`):* `size (mirror Empty) = size Empty = 0` ✓
-     - *Inductive (`Node x l r`):* Assume `size (mirror l) == size l` and `size (mirror r) == size r`:
-       ```text
-         size (mirror (Node x l r))
-       = size (Node x (mirror r) (mirror l))
-       = 1 + size (mirror r) + size (mirror l)
-       = 1 + size r + size l   -- by IHs
-       = 1 + size l + size r   -- commutativity of (+)
-       = size (Node x l r)
-       ```
-   - **`inorder (mirror t) == reverse (inorder t)`** (using lemma `reverse (as ++ bs) == reverse bs ++ reverse as`):
-     - *Base (`Empty`):* `inorder (mirror Empty) = [] = reverse [] = reverse (inorder Empty)` ✓
-     - *Inductive (`Node x l r`):* Assume IHs for `l` and `r`:
-       ```text
-         inorder (mirror (Node x l r))
-       = inorder (Node x (mirror r) (mirror l))
-       = inorder (mirror r) ++ [x] ++ inorder (mirror l)
-       = reverse (inorder r) ++ [x] ++ reverse (inorder l)          -- by IHs
-       = reverse (inorder r) ++ reverse [x] ++ reverse (inorder l)  -- reverse [x] == [x]
-       = reverse (inorder l ++ [x] ++ inorder r)                    -- reverse-append lemma
-       = reverse (inorder (Node x l r))
-       ```
+   nodes :: Gr a b -> [Node]
+   nodes = ufold (\(_, v, _, _) acc -> v : acc) []
 
-4. **Accumulator Proof: `∀ acc. revAcc xs acc == reverse xs ++ acc`** (induction on `xs`):
-   - **Base case (`xs = []`):**
-     - LHS: `revAcc [] acc = acc`
-     - RHS: `reverse [] ++ acc = [] ++ acc = acc` ✓
-   - **Inductive case (`xs = x:xs'`):** Assume IH: `∀ a. revAcc xs' a == reverse xs' ++ a`.
-     ```text
-       revAcc (x:xs') acc
-     =   { def of revAcc }
-       revAcc xs' (x:acc)
-     =   { IH with a := (x:acc) }
-       reverse xs' ++ (x:acc)
-     =   { (x:acc) == [x] ++ acc, and associativity of (++) }
-       (reverse xs' ++ [x]) ++ acc
-     =   { def of reverse }
-       reverse (x:xs') ++ acc
-     ```
-   - **Deduction:** Setting `acc = []` gives `revAcc xs [] == reverse xs ++ [] == reverse xs`. ✓
+   match :: Node -> Gr a b -> (Maybe (Context a b), Gr a b)
+   match target = go [] []
+     where
+       go _ _ Empty = (Nothing, Empty)
+       go accIn accOut ((ins, u, lbl, outs) :& rest)
+         | u == target =
+             let (rIn, rOut, cleanRest) = harvest target rest
+                 fullIn  = accIn ++ ins ++ rIn
+                 fullOut = accOut ++ outs ++ rOut
+             in (Just (fullIn, u, lbl, fullOut), cleanRest)
+         | otherwise =
+             let newOut = [(b, u) | (b, x) <- ins,  x == target]
+                 newIn  = [(b, u) | (b, x) <- outs, x == target]
+                 ins'   = filter ((/= target) . snd) ins
+                 outs'  = filter ((/= target) . snd) outs
+             in case go (accIn ++ newIn) (accOut ++ newOut) rest of
+                  (Nothing, _)   -> (Nothing, (ins, u, lbl, outs) :& rest)
+                  (Just ctx, r') -> (Just ctx, (ins', u, lbl, outs') :& r')
+
+       harvest _ Empty = ([], [], Empty)
+       harvest t ((ins, u, l, outs) :& rest) =
+         let extraOut = [(b, u) | (b, x) <- ins,  x == t]
+             extraIn  = [(b, u) | (b, x) <- outs, x == t]
+             ins'     = filter ((/= t) . snd) ins
+             outs'    = filter ((/= t) . snd) outs
+             (rIn, rOut, rRest) = harvest t rest
+         in (extraIn ++ rIn, extraOut ++ rOut, (ins', u, l, outs') :& rRest)
+   ```
+2. **Traversals & Degrees (`Day13.hs`):**
+   ```haskell
+   bfsInd :: [Node] -> Gr a b -> [Node]
+   bfsInd []     _     = []
+   bfsInd _      Empty = []
+   bfsInd (v:vs) g =
+     case match v g of
+       (Nothing, g')             -> bfsInd vs g'
+       (Just (_, _, _, out), g') -> v : bfsInd (vs ++ map snd out) g'
+
+   indeg :: Node -> Gr a b -> Int
+   indeg v g = case fst (match v g) of
+                 Nothing             -> 0
+                 Just (ins, _, _, _) -> length ins
+
+   outdeg :: Node -> Gr a b -> Int
+   outdeg v g = case fst (match v g) of
+                  Nothing              -> 0
+                  Just (_, _, _, outs) -> length outs
+   ```
+3. **Transformations (`Day13.hs`):**
+   ```haskell
+   gmap :: (Context a b -> Context c d) -> Gr a b -> Gr c d
+   gmap _ Empty    = Empty
+   gmap f (c :& g) = f c :& gmap f g
+
+   grev :: Gr a b -> Gr a b
+   grev = gmap (\(ins, v, lbl, outs) -> (outs, v, lbl, ins))
+   ```
+4. **Reachability via Decomposition:**
+   ```haskell
+   hasPathInd :: Node -> Node -> Gr a b -> Bool
+   hasPathInd src dst g = dst `elem` dfsInd [src] g
+   ```
+5. **Debug Fix:**
+   `matchBroken` neither harvests edges pointing to/from `v` stored inside other nodes' contexts, nor strips dangling references to `v` from the remaining graph `g'`. Use the `go` + `harvest` implementation from Solution 1 so both `Context` edges and graph cleanup are exact.
 
 </details>

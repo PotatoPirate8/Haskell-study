@@ -1,168 +1,164 @@
-[← Previous: Day 22](day-22.md) | [Index](../README.md) | [Next: Day 24 →](day-24.md)
+[← Day 22](day-22.md) | [Index](../README.md) | [Day 24 →](day-24.md)
 
-# Day 23 — Monads (Class, Laws & Examples)
+# Day 23 — Checkpoint 3: Weeks 11–12 Integration Drill
 
-- **Phase:** 4 — Interpreters, I/O, Parsing, Applicatives & Monads
-- **Syllabus:** Week 10 (Lectures 28–30, Lab 19–20)
-- **Topics:** Monads, Monads Examples *(Note: Java FP in Week 10 is excluded for the Haskell-only exam)*
-- **Target Time:** 2 hours
+- **Phase:** 4 — Proofs, Laziness, Lambda Calculus, CEK Machine, I/O & Monoids
+- **Syllabus:** Weeks 11–12 Integration (Lectures 27–33, `CEK Machine Rules.pdf`)
+- **Slides & PDFs:** [Haskell_Lecture_27.pdf](../slides/Week%2011%20Lectures/Haskell_Lecture_27.pdf), [Haskell_Lecture_28.pdf](../slides/Week%2011%20Lectures/Haskell_Lecture_28.pdf), [Haskell_Lecture_29.pdf](../slides/Week%2011%20Lectures/Haskell_Lecture_29.pdf), [Haskell_Lecture_30.pdf](../slides/Week%2011%20Lectures/Haskell_Lecture_30.pdf), [CEK Machine Rules.pdf](../slides/Week%2012%20Lectures/CEK%20Machine%20Rules.pdf), [Haskell_Lecture_32.pdf](../slides/Week%2012%20Lectures/Haskell_Lecture_32.pdf), [Haskell_Lecture_33.pdf](../slides/Week%2012%20Lectures/Haskell_Lecture_33.pdf)
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) (§§4.2, 5.5, 8.2, 9.1–9.3, 10)
+- **Target Time:** 90 minutes (5 timed sections × 18 minutes)
 
 ---
 
 ## 1. Reading Material
 
-- **Course Notes:** Week 10 Lectures 28–30 (Monads, Monads Examples) & Lab 19–20 (*Monads in Haskell*). *(Skip "Functional Programming in Java".)*
-- **Supplementary Reading (Optional):**
-  - *Programming in Haskell* (Hutton): Ch. 12 (§12.3 Monads).
-  - *Learn You a Haskell*: Ch. 12 (*A Fistful of Monads*) & Ch. 13 (*For a Few Monads More*).
+- **Integration Scope:** Review your notes from Days 17–22 and [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) §§8.2–10 before starting the timed checkpoint.
+- **No new slides today:** Treat this as a closed-book mini-exam covering all Weeks 11–12 exam topics.
 
 ---
 
 ## 2. How It Works
 
-### What `Monad` Adds Beyond `Applicative`
-In `Applicative`, the sequence of effects is static/fixed upfront.
-In `Monad`, the **next computation can depend dynamically on the result of the previous one** via bind `(>>=)`:
-
-```haskell
-class Applicative m => Monad m where
-  (>>=)  :: m a -> (a -> m b) -> m b
-  return :: a -> m b
-  return = pure
-```
-
-### `do`-Notation Desugaring (Frequently Tested!)
-`do`-notation is pure syntactic sugar for `(>>=)` and `(>>)`:
-```haskell
--- do-notation:
-prog = do
-  x <- mx
-  y <- my x
-  putSomething     -- result discarded
-  return (x + y)
-
--- Desugared into (>>=) and (>>):
-prog' =
-  mx >>= \x ->
-  my x >>= \y ->
-  putSomething >>
-  return (x + y)
-```
-Note: If a `let` appears inside `do`, it desugars to `let ... in (...)`:
-```haskell
-do x <- mx
-   let z = x + 1
-   return z
--- becomes:
-mx >>= \x -> let z = x + 1 in return z
-```
-
-### Classic Monad Examples
-1. **`Maybe` (Fail-fast computation):**
-   `Nothing >>= _ = Nothing`, `(Just x) >>= f = f x`.
-2. **`Either e` (Fail-fast with error message):**
-   `Left err >>= _ = Left err`, `Right x >>= f = f x`.
-3. **List `[]` (Non-determinism / backtracking):**
-   `xs >>= f = concatMap f xs`.
-   Example: `[(x, y) | x <- [1,2], y <- [3,4]]` is identical to `[1,2] >>= \x -> [3,4] >>= \y -> return (x, y)`!
-4. **`State s` (Threading mutable state purely):**
-   ```haskell
-   newtype State s a = S (s -> (a, s))
-
-   runState :: State s a -> s -> (a, s)
-   runState (S f) s = f s
-
-   instance Functor (State s) where
-     fmap g (S f) = S (\s -> let (a, s') = f s in (g a, s'))
-
-   instance Applicative (State s) where
-     pure x = S (\s -> (x, s))
-     (S fg) <*> (S fx) = S (\s -> let (g, s1) = fg s
-                                      (x, s2) = fx s1
-                                  in (g x, s2))
-
-   instance Monad (State s) where
-     (S fx) >>= k = S (\s -> let (a, s1) = fx s in runState (k a) s1)
-
-   get :: State s s
-   get = S (\s -> (s, s))
-
-   put :: s -> State s ()
-   put s' = S (\_ -> ((), s'))
-   ```
-
-### The Three Monad Laws
-1. **Left identity:** `return a >>= f == f a`
-2. **Right identity:** `m >>= return == m`
-3. **Associativity:** `(m >>= f) >>= g == m >>= (\x -> f x >>= g)`
-
-### Common Pitfalls
-- **Writing `Monad` without `Functor` and `Applicative`:** Modern GHC enforces the **Functor–Applicative–Monad (FAM)** hierarchy (`Functor m => Applicative m => Monad m`). Always write all three instances!
-- **Forgetting `return` wraps a value:** Inside `do`, the last line must have type `m b`, not `b`.
+### Weeks 11–12 Exam Synthesis Checklist
+1. **Equational Reasoning & Structural Induction (Lec 27):**
+   - **List induction:** Prove $P([])$, assume $P(xs)$ (IH), prove $P(x:xs)$.
+   - **Tree induction:** Prove $P(\text{Leaf } a)$ (or $P(\text{Empty})$), assume $P(l)$ and $P(r)$, prove $P(\text{Node } x\; l\; r)$.
+   - **Function extensionality:** $\forall x.\; f\; x = g\; x \implies f = g$.
+2. **Evaluation Strategies & Strictness (Lec 28–29):**
+   - **No reduction under $\lambda$:** `\x -> e` is already a terminated WHNF value (thunk).
+   - **CBV** (leftmost innermost) vs **CBN** (leftmost outermost) vs **Lazy Evaluation** (`CBN + Graph Reduction`).
+   - Fix tail-recursion thunk buildup with `($!)`: `(go $! (acc + x)) xs`.
+3. **Untyped Lambda Calculus & CEK Machine R1–R5 (Lec 30 + CEK PDF):**
+   - Left-associative application `e1 e2 e3 = (e1 e2) e3`; right-extending bodies `\x -> \y -> e = \x -> (\y -> e)`.
+   - $\alpha$-conversion prevents capture when renaming binders; $\beta$-reduction substitutes **free** occurrences only.
+   - CEK state `(C | E | K)` with rules **R1** (lookup & switch to `E2`), **R2** (push `[-] e2 E`), **R3** (`λ -> cl`), **R4** (`W | E1 | [-] e E2 : K -> e | E2 | W [-] : K` CBV arg eval), **R5** (`W | E1 | cl(λ x -> e, E2) [-] : K -> e | update E2 x W | K`).
+4. **Functional I/O & Monoids / `Data.Ix` (Lec 32–33):**
+   - `<-` executes `IO`, `let` binds pure values, `return` wraps without exiting.
+   - `when`, `mapM_`, `forM`, `forever`.
+   - `newtype` (1 constructor, 1 field), `Monoid` (`mempty`, `<>`, `mconcat`, 3 laws), `Sum`/`Product`/`Any`/`All`/`Ordering`/`Maybe`, and `Data.Ix` (`range`, `index`, `inRange`, `rangeSize`).
 
 ### Key Tricks for Today's Practice
-- **Desugaring `do` line-by-line:** Each `x <- e` becomes `e >>= \x -> ...`, and the final line stays an expression of type `m b`.
-- **Counter in `State Int` (`fresh` + `relabel`):** `fresh` reads `n <- get`, writes `put (n + 1)`, and returns `n`. Then `relabel` uses `Applicative` style: `Leaf <$> fresh` and `Node <$> relabel l <*> relabel r` (threads state left-to-right automatically!).
-- **Guarded backtracking in `[]`:** `guard cond` (from `Control.Monad`) produces `[()]` if `True` and `[]` if `False`, pruning invalid branches in list `do`-blocks.
-- **Expression Monad = Substitution:** Think of `Expr a` as an expression with holes of type `a` (`Var a`). Then `(>>=) :: Expr a -> (a -> Expr b) -> Expr b` replaces every `Var x` with `f x`, leaves `Val n` alone, and recurses into `Add`.
+- **Read-only paper trace before GHCi:** On paper, write every CEK step with explicit `(C | E | K)` bars so you never drop a continuation frame or switch environments prematurely.
+- **Avoid double-counting `inRange` in `Data.Ix`:** Always check `inRange bounds ix` before calling `index bounds ix`.
+- **Log every friction point:** After grading yourself against the solutions, record any mistake costing > 3 minutes in [ERROR_LOG.md](../ERROR_LOG.md) so [Day 27](day-27.md) targets it.
 
 ---
 
 ## 3. Practice Questions
 
-> **Starter File:** [Day23.hs](../practise/Day23.hs) | **Run Tests:** `./tests/run_day.sh 23`
+> **Self-Contained Checkpoint Drill** *(Timed 90-minute closed-book check; 5 tasks × 20 marks = 100.)*
+>
+> [!WARNING]
+> **`practise/Day23.hs` and `tests/TestDay23.hs` are OUT OF SCOPE:** They cover the legacy *State Monad*, which is **not** in COMP2312 Weeks 1–12. Write your solutions in a fresh `/tmp/Checkpoint3.hs` and on paper for the proof and CEK trace.
 
-0. **Predict Before Running:**
-   - What does `Just 5 >>= \x -> Nothing >>= \y -> return (x + y)` evaluate to?
-   - In `State`, why does `S fg <*> S fx` pass `s1` (not `s`) to `fx`?
+0. **Predict Before Running:** Without running GHCi, answer:
+   - In `\x -> (2 + 3) * x`, how many redexes are reduced before the lambda is applied?
+   - Given `inf = 1 + inf`, what happens to `(\x -> 42) inf` under CBV vs CBN?
+   - What does `getAll (mconcat [All True, All True]) <> getAll mempty` fail with (type error)?
+   - What is the final closure produced by `((\x -> (\y -> x)) (\z -> z)) (\w -> w)`?
    <details>
    <summary>Prediction Answers</summary>
 
-   - `Nothing` (fail-fast short-circuiting).
-   - Because `fg` may update the state from `s` to `s1`, and effects must sequence left-to-right!
+   - **0** redexes—Haskell does **not** reduce under a $\lambda$.
+   - Under **CBV**, diverges (tries to reduce `inf` first); under **CBN**, terminates with `42`.
+   - **Type error!** `getAll ...` returns `Bool`, and `Bool` has no `Monoid`/`Semigroup` instance (`(<>)` needs `All`, not `Bool`).
+   - `cl(\z -> z, [])`.
 
    </details>
 
-1. **Desugaring Practice:** Manually rewrite without `do`:
+1. **Task 1 — Structural Induction Proof `[20]`:**
+   Given:
    ```haskell
-   example xs ys = do
-     x <- xs
-     y <- ys
-     if x < y then return (x, y) else []
+   data Tree a = Empty | Node a (Tree a) (Tree a)
+
+   size :: Tree a -> Int
+   size Empty        = 0
+   size (Node _ l r) = 1 + size l + size r
+
+   mirror :: Tree a -> Tree a
+   mirror Empty        = Empty
+   mirror (Node x l r) = Node x (mirror r) (mirror l)
+
+   inorder :: Tree a -> [a]
+   inorder Empty        = []
+   inorder (Node x l r) = inorder l ++ [x] ++ inorder r
    ```
-2. **Relabeling a Tree with `State`:** Given `data Tree a = Leaf a | Node (Tree a) (Tree a)`:
-   - Write `relabel :: Tree a -> State Int (Tree Int)` that replaces every leaf value with a unique increasing integer (`0, 1, 2, ...`).
-   - Implement `fresh :: State Int Int` using `get` and `put`.
-3. **List Monad Backtracking:** Using `do`-notation on `[]` (with `Control.Monad.guard`), find all `(a, b, c)` triples in `[1..20]` forming right triangles, or solve a 4-element permutation / subset-sum problem.
-4. **Monad for Trees / Expressions:** Implement `Monad` for `data Expr a = Var a | Val Int | Add (Expr a) (Expr a)` where `(>>=)` performs **variable substitution** (`Expr a -> (a -> Expr b) -> Expr b`)!
-5. **Debug the Broken Code:** Spot the state-threading bug and missing FAM instances:
+   Using structural induction and equational reasoning:
+   - **(a)** Prove `size (mirror t) = size t` for all finite trees `t`.
+   - **(b)** Prove `inorder (mirror t) = reverse (inorder t)` for all finite trees `t` (you may cite `reverse (xs ++ ys) = reverse ys ++ reverse xs` and associativity of `(++)`).
+
+2. **Task 2 — Evaluation Strategies, Thunks & `($!)` `[20]`:**
+   - **(a)** Trace `(\x -> x + x) (2 * 3)` step by step under **CBN** (counting multiplications) vs **Lazy Evaluation** (sharing).
+   - **(b)** Write a space-efficient tail-recursive `prodStrict :: [Int] -> Int` using `($!)` so no thunk chain builds on the heap, and explain how `:sprint` in GHCi demonstrates that `let xs = map (+1) [1,2,3 :: Int]` starts unevaluated (`_`).
+
+3. **Task 3 — $\alpha$/$\beta$-Reduction & CEK Machine R1–R5 Trace `[20]`:**
+   - **(a)** Reduce `((\x -> \y -> x y) (\y -> y)) z` showing explicit $\alpha$-renaming if any capture risk arises.
+   - **(b)** Write the **complete** step-by-step CEK machine trace `(C | E | K)` using rules **R1–R5** starting from:
+     `(((\x -> \y -> y) (\a -> a)) (\b -> b)) | [] | []`
+
+4. **Task 4 — Functional I/O Script `[20]`:**
+   Write `lineLogger :: IO ()` using `do`, `<-`, `let`, `when`, and `mapM_`:
+   - Loop reading lines with `getLine` until the user enters `""` (empty line) or `"DONE"`.
+   - Use `when` to print `"[empty ignored]"` if the line contains only spaces (`all (== ' ') line && not (null line)`).
+   - Collect all non-blank entered lines and, upon finishing, print `"Total lines: <n>"` followed by each line in uppercase prefixed with `"> "` using `mapM_`.
+
+5. **Task 5 — `newtype`, `Monoid` & `Data.Ix` `[20]`:**
+   - Define `newtype Score = Score { getScore :: Int } deriving (Eq, Ord, Show)` with `Semigroup`/`Monoid` using `(+)` and `0`.
+   - Given `type Cell = (Int, Int)` and bounds `b = ((0, 0), (2, 2))`, write `scoreGrid :: (Cell, Cell) -> [(Cell, Maybe Score)] -> (Int, Int)` that filters out out-of-bounds coordinates via `inRange`, sums valid `Just` scores using `mconcat`, and returns `(validCellCount, totalScore)`.
+
+6. **Debug the Error:** Find and fix all 4 Weeks 11–12 bugs in this snippet:
    ```haskell
-   freshBad :: State Int Int
-   freshBad = do
-     put . (+1) =<< get
-     get   -- BUG: returns n+1 instead of old n, or forgets to thread s1!
+   import Control.Monad (when)
+   import Data.Monoid
+   import Data.Ix (index)
 
-   -- In State (<*>):
-   S fg <*> S fx = S (\s -> let (g, _) = fg s; (x, s2) = fx s in (g x, s2))
+   -- Bug 1: naive capture-unsafe substitution
+   subst :: String -> String -> String -> String
+   subst = undefined -- see Expr version below:
+
+   data LExpr = Var String | Lam String LExpr | App LExpr LExpr deriving (Show, Eq)
+   badSubst :: LExpr -> String -> LExpr -> LExpr
+   badSubst (Var x)     y e | x == y = e | otherwise = Var x
+   badSubst (Lam x b)   y e = Lam x (badSubst b y e)
+   badSubst (App a b)   y e = App (badSubst a y e) (badSubst b y e)
+
+   -- Bug 2: lazy accumulator leak
+   sumLeak :: Int -> [Int] -> Int
+   sumLeak acc []     = acc
+   sumLeak acc (x:xs) = sumLeak (acc + x) xs
+
+   -- Bug 3: broken IO
+   askName :: IO ()
+   askName = do
+     let n = getLine
+     when (null n) return ()
+     putStrLn n
+
+   -- Bug 4: Monoid & Ix mix-up
+   badGrid = index ((0,0),(2,2 :: Int)) (3,1)
    ```
-   <details>
-   <summary>Debug Fix</summary>
 
-   - In `State (<*>)`, `fx` must receive `s1` from `fg s` (not the original `s`), otherwise `fg`'s state update is silently lost!
-   - In `fresh`, bind `n <- get`, call `put (n + 1)`, and `return n` so labeling starts at `0` (not `1`).
-
-   </details>
-
-- **Edge Cases to Test:** Empty list in `example [] [1,2]`, single `Leaf` in `relabel`, and `Val n >>= f == Val n` (unchanged constant nodes in `Expr`).
+- **Edge Cases to Test:**
+  - `size (mirror Empty) == 0`; `inorder (mirror (Node 1 (Node 2 Empty Empty) Empty)) == [1, 2]`.
+  - `prodStrict [] == 1` and `prodStrict [2, 0, 5] == 0`.
+  - `scoreGrid ((0,0),(2,2)) [((3,3), Just (Score 10)), ((1,1), Nothing), ((0,2), Just (Score 7))]` returns `(2, 7)`.
 
 <details>
 <summary>GHCi Verification Checks</summary>
 
 ```ghci
-> runState (relabel (Node (Leaf 'a') (Node (Leaf 'b') (Leaf 'c')))) 0
-(Node (Leaf 0) (Node (Leaf 1) (Leaf 2)),3)
-> example [1,3] [2,4]
-[(1,2),(1,4),(3,4)]
+:set -Wall
+> prodStrict [1..5]
+120
+> scoreGrid ((0,0),(2,2)) [((3,3), Just (Score 10)), ((1,1), Nothing), ((0,2), Just (Score 7))]
+(2,7)
+> let xs = map (+1) [1,2,3 :: Int]
+> :sprint xs
+xs = _
+> head xs
+2
+> :sprint xs
+xs = 2 : _
 ```
 
 </details>
@@ -170,81 +166,117 @@ mx >>= \x -> let z = x + 1 in return z
 <details>
 <summary>Solutions</summary>
 
-1. **Desugaring Practice:**
+1. **Task 1 — Structural Induction Proofs:**
+   - **(a) `size (mirror t) = size t`:**
+     - *Base Case (`t = Empty`):* `size (mirror Empty) = size Empty`.
+     - *Inductive Hypothesis:* Assume `size (mirror l) = size l` and `size (mirror r) = size r`.
+     - *Inductive Step (`t = Node x l r`):*
+       ```text
+       size (mirror (Node x l r))
+         = size (Node x (mirror r) (mirror l))       [def. mirror]
+         = 1 + size (mirror r) + size (mirror l)     [def. size]
+         = 1 + size r + size l                       [by IH]
+         = 1 + size l + size r                       [commutativity of +]
+         = size (Node x l r)                         [def. size]
+       ```
+     - *Conclusion:* Holds for all finite `Tree a`.
+   - **(b) `inorder (mirror t) = reverse (inorder t)`:**
+     - *Base Case (`t = Empty`):* `inorder (mirror Empty) = inorder Empty = [] = reverse [] = reverse (inorder Empty)`.
+     - *Inductive Hypothesis:* Assume `inorder (mirror l) = reverse (inorder l)` and `inorder (mirror r) = reverse (inorder r)`.
+     - *Inductive Step (`t = Node x l r`):*
+       ```text
+       inorder (mirror (Node x l r))
+         = inorder (Node x (mirror r) (mirror l))                 [def. mirror]
+         = inorder (mirror r) ++ [x] ++ inorder (mirror l)        [def. inorder]
+         = reverse (inorder r) ++ [x] ++ reverse (inorder l)      [by IH]
+         = reverse (inorder r) ++ reverse [x] ++ reverse (inorder l) [reverse [x] = [x]]
+         = reverse ([x] ++ inorder r) ++ reverse (inorder l)      [reverse distr. over ++]
+         = reverse (inorder l ++ [x] ++ inorder r)                [reverse distr. + ++ assoc.]
+         = reverse (inorder (Node x l r))                         [def. inorder]
+       ```
+
+2. **Task 2 — Evaluation Strategies & `($!)`:**
+   - **(a)**
+     - *CBN:* `(\x -> x + x) (2 * 3)` $\to$ `(2 * 3) + (2 * 3)` $\to$ `6 + (2 * 3)` $\to$ `6 + 6` $\to$ `12` (**2** multiplications).
+     - *Lazy:* `(\x -> x + x) (2 * 3)` $\to$ `p + p` where `p = 2 * 3`; forcing left `p` evaluates `2 * 3` to `6` once and overwrites `p`, so right `p` reads `6` directly $\to$ `6 + 6 = 12` (**1** multiplication).
+   - **(b)**
+     ```haskell
+     prodStrict :: [Int] -> Int
+     prodStrict = go 1
+       where
+         go acc []     = acc
+         go acc (x:xs) = (go $! (acc * x)) xs
+     ```
+     In GHCi, `let xs = map (+1) [1,2,3 :: Int]` shows `xs = _` under `:sprint xs` because `map` hasn't been forced yet; after `head xs`, `:sprint xs` shows `2 : _` (only the first element forced).
+
+3. **Task 3 — Lambda Reduction & CEK Trace:**
+   - **(a)** In `((\x -> \y -> x y) (\y -> y)) z`, reducing the outer redex substitutes `x := \y -> y` inside `\y -> x y`. Here `\y -> y` has **no free variables** (it is closed!), so no variable capture occurs:
+     `((\x -> \y -> x y) (\y -> y)) z  ->  (\y -> (\y -> y) y) z  ->  (\y -> y) z  ->  z`.
+     *(Note: If the argument had been `\w -> y` with `y` free, we would first $\alpha$-rename `\y -> x y` to `\v -> x v`.)*
+   - **(b) Complete CEK Trace (`(((\x -> \y -> y) (\a -> a)) (\b -> b)) | [] | []`):**
+     ```text
+        ((\x -> \y -> y) (\a -> a)) (\b -> b) | [] | []
+     -> (R2) (\x -> \y -> y) (\a -> a) | [] | ([-] (\b -> b) []) : []
+     -> (R2) \x -> \y -> y | [] | ([-] (\a -> a) []) : ([-] (\b -> b) []) : []
+     -> (R3) cl(\x -> \y -> y, []) | [] | ([-] (\a -> a) []) : ([-] (\b -> b) []) : []
+     -> (R4) \a -> a | [] | (cl(\x -> \y -> y, []) [-]) : ([-] (\b -> b) []) : []
+     -> (R3) cl(\a -> a, []) | [] | (cl(\x -> \y -> y, []) [-]) : ([-] (\b -> b) []) : []
+     -> (R5) \y -> y | [x -> cl(\a -> a, [])] | ([-] (\b -> b) []) : []
+     -> (R3) cl(\y -> y, [x -> cl(\a -> a, [])]) | [x -> cl(\a -> a, [])] | ([-] (\b -> b) []) : []
+     -> (R4) \b -> b | [] | (cl(\y -> y, [x -> cl(\a -> a, [])]) [-]) : []
+     -> (R3) cl(\b -> b, []) | [] | (cl(\y -> y, [x -> cl(\a -> a, [])]) [-]) : []
+     -> (R5) y | [y -> cl(\b -> b, []), x -> cl(\a -> a, [])] | []
+     -> (R1) \b -> b | [] | []
+     -> (R3) cl(\b -> b, []) | [] | []
+     ```
+
+4. **Task 4 — `lineLogger`:**
    ```haskell
-   example :: Ord a => [a] -> [a] -> [(a, a)]
-   example xs ys =
-     xs >>= \x ->
-     ys >>= \y ->
-     if x < y then return (x, y) else []
+   import Control.Monad (when)
+   import Data.Char (toUpper)
+
+   lineLogger :: IO ()
+   lineLogger = go []
+     where
+       go acc = do
+         line <- getLine
+         if null line || line == "DONE"
+           then do
+             let collected = reverse acc
+             putStrLn $ "Total lines: " ++ show (length collected)
+             mapM_ (\s -> putStrLn ("> " ++ map toUpper s)) collected
+           else if all (== ' ') line
+             then do
+               when True $ putStrLn "[empty ignored]"
+               go acc
+             else go (line : acc)
    ```
-2. **Relabeling a Tree with `State`:**
+
+5. **Task 5 — `Score` & `scoreGrid`:**
    ```haskell
-   data Tree a = Leaf a | Node (Tree a) (Tree a) deriving (Show, Eq)
+   import Data.Ix (Ix(..))
 
-   fresh :: State Int Int
-   fresh = do
-     n <- get
-     put (n + 1)
-     return n
+   newtype Score = Score { getScore :: Int } deriving (Eq, Ord, Show)
 
-   relabel :: Tree a -> State Int (Tree Int)
-   relabel (Leaf _)   = Leaf <$> fresh
-   relabel (Node l r) = Node <$> relabel l <*> relabel r
-   ```
-3. **List Monad Backtracking:**
-   ```haskell
-   import Control.Monad (guard)
+   instance Semigroup Score where
+     Score a <> Score b = Score (a + b)
 
-   rightTriangles :: [(Int, Int, Int)]
-   rightTriangles = do
-     c <- [1..20]
-     b <- [1..c]
-     a <- [1..b]
-     guard (a*a + b*b == c*c)
-     return (a, b, c)
-   ```
-4. **Monad for Expressions (Variable Substitution):**
-   ```haskell
-   data Expr a = Var a | Val Int | Add (Expr a) (Expr a) deriving (Show, Eq)
+   instance Monoid Score where
+     mempty = Score 0
 
-   instance Functor Expr where
-     fmap f (Var x)   = Var (f x)
-     fmap _ (Val n)   = Val n
-     fmap f (Add l r) = Add (fmap f l) (fmap f r)
+   type Cell = (Int, Int)
 
-   instance Applicative Expr where
-     pure = Var
-     Var f   <*> mx = fmap f mx
-     Val n   <*> _  = Val n
-     Add l r <*> mx = Add (l <*> mx) (r <*> mx)
-
-   instance Monad Expr where
-     Var x   >>= f = f x
-     Val n   >>= _ = Val n
-     Add l r >>= f = Add (l >>= f) (r >>= f)
+   scoreGrid :: (Cell, Cell) -> [(Cell, Maybe Score)] -> (Int, Int)
+   scoreGrid bounds entries =
+     let valid = [ms | (c, ms) <- entries, inRange bounds c]
+         total = maybe 0 getScore (mconcat valid)
+     in (length valid, total)
    ```
 
-**Alternative Solutions (Explicit State-Passing & Recursive Loops, without `State`/`<$>`/`<*>`/`do`/`guard`):**
-```haskell
-relabelRec :: Int -> Tree a -> (Tree Int, Int)
-relabelRec n (Leaf _)   = (Leaf n, n + 1)
-relabelRec n (Node l r) =
-  let (l', n1) = relabelRec n l
-      (r', n2) = relabelRec n1 r
-  in (Node l' r', n2)
-
-rightTrianglesRec :: [(Int, Int, Int)]
-rightTrianglesRec = goC 1
-  where
-    goC c | c > 20    = []
-          | otherwise = goB c 1 ++ goC (c + 1)
-    goB c b | b > c     = []
-            | otherwise = goA c b 1 ++ goB c (b + 1)
-    goA c b a
-      | a > b            = []
-      | a*a + b*b == c*c = (a, b, c) : goA c b (a + 1)
-      | otherwise        = goA c b (a + 1)
-```
+6. **Debug the Error (Fixed):**
+   - Bug 1: `badSubst (Lam x b) y e` must **stop** if `x == y` (bound variable shadowing) and must **$\alpha$-rename `x`** if `x` appears in `freeVars e` (capture avoidance).
+   - Bug 2: `(sumLeak $! (acc + x)) xs` avoids thunk buildup.
+   - Bug 3: Use `n <- getLine`, and `when (null n) (return ())` (note: `when (null n) $ putStrLn "Empty"` is actually what prints/acts, since `when ... (return ())` wouldn't exit!).
+   - Bug 4: `(3, 1)` is out of `((0,0),(2,2))` bounds! Guard with `inRange` first.
 
 </details>

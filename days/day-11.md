@@ -1,213 +1,277 @@
-[← Previous: Day 10](day-10.md) | [Index](../README.md) | [Next: Day 12 →](day-12.md)
+[← Day 10](day-10.md) | [Index](../README.md) | [Day 12 →](day-12.md)
 
-# Day 11 — Checkpoint 1: Assessment 1 Timed Drill (Weeks 1–5)
+# Day 11 — Zippers: Navigating & Updating Immutable Trees
 
-- **Phase:** 2 — Typeclasses, Trees, Functors & Zippers
-- **Syllabus:** Review of Weeks 1–5 (Assessment 1 scope)
-- **Target Time:** 90 minutes (60 min timed coding + 30 min review)
+- **Phase:** 2 — Higher-Order Functions, ADTs, Typeclasses, Trees & Zippers
+- **Syllabus:** Week 8 (`Haskell_Lecture_23.pdf`)
+- **Slides & PDFs:** [Haskell_Lecture_23.pdf](../slides/Week%208%20Lectures/Haskell_Lecture_23.pdf)
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) (§7.3)
+- **Target Time:** 1.5–2 hours
 
 ---
 
 ## 1. Reading Material
 
-- Review your notes and solutions from [Day 01](day-01.md) through [Day 10](day-10.md).
-- Re-read Lab 3–10 exercises you found slow or needed hints for.
+- **Course Notes:** [Haskell_Lecture_23.pdf](../slides/Week%208%20Lectures/Haskell_Lecture_23.pdf) (*Zippers: Navigating and Updating Trees Without Pointers*).
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md §7.3](../SYNTAX_AND_TECHNIQUES.md#73-zippers-w8-l23).
+- **Supplementary Reading (Optional):**
+  - *Learn You a Haskell for Great Good!* (LYAH): Ch. 14 (*Zippers*).
 
 ---
 
-## 2. How It Works — Checkpoint Protocol
+## 2. How It Works
 
-Treat today like a real **60-minute computer-aided mini-exam**:
-1. Create a fresh file `Checkpoint1.hs` with `:set -Wall` in GHCi.
-2. Close all notes and previous solutions.
-3. Set a 60-minute timer and complete all 5 tasks below.
-4. Spend 30 minutes testing edge cases, fixing warnings, and revisiting any weak topic before moving to Phase 3.
+### Why Zippers? Immutability Without Pointers
+In imperative languages (C/Java), a tree node can hold a mutable `parent` pointer, making local edits $O(1)$ once you hold a reference. In Haskell:
+- All values are **immutable**—there are no memory addresses, object identities, or `parent` pointers.
+- Updating a node deep inside a tree conceptually requires rebuilding the path back to the root.
+- If we try to track a position using only directions from the root:
+  ```haskell
+  data Tree a = Leaf | Node a (Tree a) (Tree a)
+  data Direction = L | R
+  type Directions = [Direction]
 
-### Key Tricks for Today's Practice
-- **`span (== x) xs` for `runs`:** `span` peels off the leading run of `x`s and returns the remaining tail in one pass—no need to accumulate or reverse.
-- **Triples with `zip3`:** Pair `xs`, `drop 1 xs`, and `drop 2 xs` in `zip3` so `[b | (a, b, c) <- ..., b > a && b > c]` safely returns `[]` on lists of length $< 3$.
-- **`partitionF` via `foldr`:** Return a pair `([a], [a])` with base `([], [])`, prepending `x` to the first list when `p x` holds and to the second otherwise.
-- **`hasPathSum` needs top-down state:** `foldTree` merges bottom-up results, whereas checking root-to-leaf path sums needs the *remaining* target `target - x` passed downward (or `foldTree` returning a function `Int -> Bool`, though direct recursion is far clearer!).
-- **Chaining `updateAtPath`:** Walk `'L'`/`'R'` with `goLeft`/`goRight` inside `Maybe` (`>>=`), then apply `fst . topMost . modify f` via `fmap` (`<$>`).
+  elemAt :: Directions -> Tree a -> a
+  elemAt (L:ds) (Node _ l _) = elemAt ds l
+  elemAt (R:ds) (Node _ _ r) = elemAt ds r
+  elemAt []     (Node x _ _) = x
+  ```
+  `elemAt` finds a value, **but discards the rest of the tree**, so you cannot rebuild the modified tree.
+- Even storing a naive trail `type Trail = [Direction]` with `goLeft (Node _ l _, ts) = (l, L:ts)` fails: when you go left, you **lose the parent's value and the right sibling subtree**, making `goUp` impossible!
+
+### The Complete Zipper: Focus + Breadcrumb Trail
+A **Zipper** pairs the **currently focused subtree** with a **trail of breadcrumbs** (stored in reverse order, most recent step at the head like a stack). Each breadcrumb records:
+1. Which branch we took (`L` or `R`),
+2. The **parent's value**, and
+3. The **unvisited sibling subtree**.
+
+```haskell
+data Tree a      = Leaf | Node a (Tree a) (Tree a) deriving (Show, Eq)
+data Direction a = L a (Tree a) | R a (Tree a)     deriving (Show, Eq)
+type Trail a     = [Direction a]
+type Zipper a    = (Tree a, Trail a)
+```
+- `L x r`: we stepped **left**; the parent held `x`, and the unvisited **right** sibling was `r`.
+- `R x l`: we stepped **right**; the parent held `x`, and the unvisited **left** sibling was `l`.
+
+```haskell
+goLeft :: Zipper a -> Zipper a
+goLeft (Node x l r, ts) = (l, L x r : ts)
+
+goRight :: Zipper a -> Zipper a
+goRight (Node x l r, ts) = (r, R x l : ts)
+
+goUp :: Zipper a -> Zipper a
+goUp (t, L x r : ts) = (Node x t r, ts)
+goUp (t, R x l : ts) = (Node x l t, ts)
+```
+
+### Backwards Application `(:-)` for Readable Navigation
+Chaining `goRight (goLeft (goLeft (t, [])))` reads right-to-left. Lecture 23 introduces a custom left-to-right operator `(:-)`:
+```haskell
+(:-) :: a -> (a -> b) -> b
+x :- f = f x
+infixl 1 :-
+
+-- Usage:
+-- (t, []) :- goLeft :- goLeft :- goRight
+```
+
+### Making Zipper Operations Total (`Maybe (Zipper a)`) & Editing
+The lecture's `goLeft`, `goRight`, and `goUp` are **partial** (they crash on `Leaf` when stepping down, or `[]` when stepping up from the root). Production and exam-safe code wraps navigation in `Maybe`:
+
+```haskell
+safeLeft :: Zipper a -> Maybe (Zipper a)
+safeLeft (Leaf, _)        = Nothing
+safeLeft (Node x l r, ts) = Just (l, L x r : ts)
+
+safeRight :: Zipper a -> Maybe (Zipper a)
+safeRight (Leaf, _)        = Nothing
+safeRight (Node x l r, ts) = Just (r, R x l : ts)
+
+safeUp :: Zipper a -> Maybe (Zipper a)
+safeUp (_, [])            = Nothing
+safeUp (t, L x r : ts)    = Just (Node x t r, ts)
+safeUp (t, R x l : ts)    = Just (Node x l t, ts)
+```
+Once focused on a subtree `(focused, ts)`:
+- **`modify f`**: transforms the root value at the focus in $O(1)$.
+- **`attach newSubtree`**: replaces the entire focused subtree in $O(1)$.
+- **`topMost`**: repeats `goUp` until the trail is `[]`, rebuilding only the ancestors along the trail in $O(\text{depth})$ time (sharing all unvisited sibling subtrees without copying them!).
+
+### Complexity
+| Operation | Time | Space Allocated |
+|---|---|---|
+| `goLeft` / `goRight` / `goUp` | $O(1)$ | 1 breadcrumb or 1 `Node` |
+| `modify` / `attach` at focus | $O(1)$ | 1 node |
+| `topMost` (rebuild to root) | $O(\text{depth})$ | $O(\text{depth})$ new spine nodes |
+
+### Key Tricks & Pitfalls
+- **Slide Typo Warning (Lecture 23, p. 16):** The slide example takes `t = Node 1 (Node 2 Leaf Leaf) (Node 3 Leaf Leaf)` and writes `L 5 (Node 3 Leaf Leaf)` in the result of `goLeft (t, [])`. The actual parent value is `1`, so the true result is `(Node 2 Leaf Leaf, [L 1 (Node 3 Leaf Leaf)])`.
+- **Naming Bridge (`Lecture 23` vs `practise/Day10.hs`):**
+  - Lecture 23 uses `Leaf`, `L` / `R`, `Direction a`, and `Trail a`.
+  - `practise/Day10.hs` uses `Empty`, `LeftCrumb` / `RightCrumb`, `Crumb a`, and `Breadcrumbs a`, plus `ListZipper a = ([a], [a])` and `RoseZipper a`. The mechanics are identical.
+- **`ListZipper` left-context reversal:** In `type ListZipper a = ([a], [a])`, the first list stores elements to the left **in reverse order** so `goForward`/`goBack` are both $O(1)$ `(:)` / uncons operations, and `toListZ (bs, fs) = reverse bs ++ fs`.
+- **Empty `Trail` on `goUp`:** Always check `(_, []) -> Nothing` in safe `goUp` so `-Wall` reports zero non-exhaustive pattern warnings.
 
 ---
 
-## 3. Practice Questions (60-Minute Timed Set)
+## 3. Practice Questions
 
-> **Starter File:** [Day11.hs](../practise/Day11.hs) | **Run Tests:** `./tests/run_day.sh 11` | **Log Score:** [ERROR_LOG.md](../ERROR_LOG.md)
->
-> **Suggested Scoring Rubric (100 Marks):** Task 1 (15) + Task 2 (15) + Task 3 (20) + Task 4 (25) + Task 5 (25). Deduct 5 marks if `:set -Wall` emits warnings or edge cases (`[]`, `Empty`, invalid paths) crash.
+> **Starter File:** [Day10.hs](../practise/Day10.hs) | **Run Tests:** `./tests/run_day.sh 10` (**Direct Match**)
 
-### Task 1 — List Comprehensions & `zip` (10 mins)
-Write `runs :: Eq a => [a] -> [[a]]` (groups consecutive equal elements, like `Data.List.group`) and `localMaxima :: Ord a => [a] -> [a]` (returns elements strictly greater than both immediate neighbors, using `zip3`).
+0. **Predict Before Running:** Without opening GHCi, predict the result/type of:
+   - Given `t = Node 1 (Node 2 Leaf Leaf) (Node 3 Leaf Leaf)`: what is `goLeft (t, [])`?
+   - What does `fst (topMost (modify (*10) (goUp (attach Leaf (goLeft (t, []))))))` evaluate to?
+   - For `ListZipper` `([2, 1], [3, 4])`, what is `toListZ ([2, 1], [3, 4])`?
+   - Why does `RoseCrumb a [Rose a] [Rose a]` need **two** lists of siblings?
+   <details>
+   <summary>Prediction Answers</summary>
 
-### Task 2 — Tail Recursion & `foldr` (10 mins)
-- Write a tail-recursive `countWhereTR :: (a -> Bool) -> [a] -> Int`.
-- Write `splitOn :: Eq a => a -> [a] -> ([a], [a])` or `partitionF :: (a -> Bool) -> [a] -> ([a], [a])` using `foldr` (no explicit recursion).
+   - `(Node 2 Leaf Leaf, [L 1 (Node 3 Leaf Leaf)])`.
+   - `attach Leaf` replaces `Node 2 Leaf Leaf` with `Leaf`; `goUp` rebuilds `Node 1 Leaf (Node 3 Leaf Leaf)`; `modify (*10)` multiplies the root `1` by `10` $\rightarrow$ `Node 10 Leaf (Node 3 Leaf Leaf)`.
+   - `reverse [2, 1] ++ [3, 4]` $\rightarrow$ `[1, 2, 3, 4]`.
+   - A rose tree node has arbitrarily many children, so stepping down to child $i$ requires storing both the **left siblings** (in reverse order for $O(1)$ movement) and the **right siblings**.
 
-### Task 3 — Custom Typeclass & Recursive Type (12 mins)
-Given:
-```haskell
-data Expr a = Lit Int | Var a | Add (Expr a) (Expr a) | Neg (Expr a)
-```
-1. Write a `Functor` instance for `Expr` manually.
-2. Write `foldExpr` for `Expr` and use it to define `countVars :: Expr a -> Int`.
+   </details>
 
-### Task 4 — Binary Trees & HOFs (14 mins)
-Given `data Tree a = Empty | Node a (Tree a) (Tree a)`:
-1. Write `foldTree :: (a -> b -> b -> b) -> b -> Tree a -> b`.
-2. Using `foldTree`, write `treeToList :: Tree a -> [a]` (inorder) and `hasPathSum :: Int -> Tree Int -> Bool` (Wait: check whether `hasPathSum` needs top-down state—write it directly or explain why passing remaining sum top-down works better!).
+1. **List Zippers (`Day10.hs`):** Implement `fromListZ`, `toListZ`, `goForward`, `goBack`, `replaceHead`, and `insertAt` for `type ListZipper a = ([a], [a])`.
+2. **Total Binary Tree Zipper (`Day10.hs`):** Implement `goLeft`, `goRight`, `goUp`, `attach`, `modify`, `topMost`, `followPath :: [Dir] -> Zipper a -> Maybe (Zipper a)`, and `findNode :: Eq a => a -> Tree a -> Maybe (Zipper a)` (DFS returning the zipper focused at the first matching node).
+3. **Rose Tree Zipper (`Day10.hs`):** Implement `goDownFirst`, `goRightSibling`, and `goUpRose` for `data Rose a = Rose a [Rose a]`. Remember left siblings in `RoseCrumb p ls rs` are reversed so moving right is $O(1)$!
+4. **Custom `(:-)` Pipeline (Self-Contained):** Define `(:-)` and test chaining `safeLeft` / `safeRight` with `(>>=)` on a 3-level tree, modifying the leaf value, and zipping back up with `topMost`.
+5. **Debug the Broken Code:** Load this broken Zipper snippet with `:set -Wall` and fix both the logic bug and non-exhaustive pattern warnings:
+   ```haskell
+   data Tree a = Empty | Node a (Tree a) (Tree a) deriving (Show, Eq)
+   data Crumb a = LeftCrumb a (Tree a) | RightCrumb a (Tree a) deriving (Show, Eq)
+   type Zipper a = (Tree a, [Crumb a])
 
-### Task 5 — Tree Zipper (14 mins)
-Implement `goLeft`, `goRight`, `goUp`, `modify`, and `topMost` for `Tree a`, then write:
-```haskell
-updateAtPath :: [Char] -> (a -> a) -> Tree a -> Maybe (Tree a)
--- 'L' moves left, 'R' moves right; applies f at the target node and returns the full updated tree.
-```
-
-- **Edge Cases to Test:** Empty lists in `runs ""` and `localMaxima [1,2]`, negative-sum paths vs non-leaf stops (`hasPathSum 3 (Node 1 (Node 2 (Node 3 Empty Empty) Empty) Empty) == False` if leaf-required), and invalid path `"LL"` returning `Nothing`.
+   goUpBroken :: Zipper a -> Maybe (Zipper a)
+   goUpBroken (t, LeftCrumb x r : bs)  = Just (Node x r t, bs)
+   goUpBroken (t, RightCrumb x l : bs) = Just (Node x l t, bs)
+   ```
+- **Edge Cases to Test:** Calling `goUp` at the root `(t, [])`; calling `goLeft`/`goRight` on `Empty`; `followPath []` vs invalid path `[L, R, L]`; `findNode` on a missing value; `goRightSibling` on the rightmost child; `replaceHead` on `([1], [])`.
 
 <details>
-<summary>Self-Grading Checklist & Test Cases</summary>
+<summary>GHCi Verification Checks</summary>
 
 ```ghci
-> localMaxima [2, 9, 5, 6, 1]
-[9,6]
-> partitionF even [1..6]
-([2,4,6],[1,3,5])
-> countVars (Add (Var "x") (Neg (Var "y")))
-2
-> updateAtPath "LR" (*10) (Node 1 (Node 2 Empty (Node 3 Empty Empty)) Empty)
-Just (Node 1 (Node 2 Empty (Node 30 Empty Empty)) Empty)
+> :l practise/Day10.hs
+> let t = Node (1 :: Int) (Node 2 (Node 4 Empty Empty) Empty) (Node 3 Empty Empty)
+> fmap (fst . topMost . modify (*100)) (Just (t, []) >>= goLeft >>= goLeft)
+Just (Node 1 (Node 2 (Node 400 Empty Empty) Empty) (Node 3 Empty Empty))
+> goUp (t, [])
+Nothing
+> fmap fst (findNode 4 t)
+Just (Node 4 Empty Empty)
+> toListZ (insertAt 9 (fromListZ [1, 2 :: Int]))
+[9,1,2]
 ```
-- [ ] Zero `-Wall` warnings (no missing patterns, no unused bindings).
-- [ ] All edge cases (`[]`, `Empty`, invalid paths like `"LL"` on a leaf) handled without runtime exceptions.
 
 </details>
 
 <details>
 <summary>Solutions</summary>
 
-1. **Task 1 — List Comprehensions & `zip`:**
+1. **List Zipper (`Day10.hs`):**
    ```haskell
-   runs :: Eq a => [a] -> [[a]]
-   runs []     = []
-   runs (x:xs) = (x : ys) : runs zs
-     where (ys, zs) = span (== x) xs
+   fromListZ :: [a] -> ListZipper a
+   fromListZ xs = ([], xs)
 
-   localMaxima :: Ord a => [a] -> [a]
-   localMaxima xs = [b | (a, b, c) <- zip3 xs (drop 1 xs) (drop 2 xs), b > a && b > c]
+   toListZ :: ListZipper a -> [a]
+   toListZ (bs, fs) = reverse bs ++ fs
+
+   goForward :: ListZipper a -> Maybe (ListZipper a)
+   goForward (_, [])    = Nothing
+   goForward (bs, x:fs) = Just (x:bs, fs)
+
+   goBack :: ListZipper a -> Maybe (ListZipper a)
+   goBack ([], _)    = Nothing
+   goBack (b:bs, fs) = Just (bs, b:fs)
+
+   replaceHead :: a -> ListZipper a -> Maybe (ListZipper a)
+   replaceHead _ (_, [])    = Nothing
+   replaceHead y (bs, _:fs) = Just (bs, y:fs)
+
+   insertAt :: a -> ListZipper a -> ListZipper a
+   insertAt y (bs, fs) = (bs, y:fs)
    ```
-2. **Task 2 — Tail Recursion & `foldr`:**
+2. **Binary Tree Zipper (`Day10.hs`):**
    ```haskell
-   {-# LANGUAGE BangPatterns #-}
+   goLeft :: Zipper a -> Maybe (Zipper a)
+   goLeft (Empty, _)       = Nothing
+   goLeft (Node x l r, bs) = Just (l, LeftCrumb x r : bs)
 
-   countWhereTR :: (a -> Bool) -> [a] -> Int
-   countWhereTR p = go 0
+   goRight :: Zipper a -> Maybe (Zipper a)
+   goRight (Empty, _)       = Nothing
+   goRight (Node x l r, bs) = Just (r, RightCrumb x l : bs)
+
+   goUp :: Zipper a -> Maybe (Zipper a)
+   goUp (_, [])                  = Nothing
+   goUp (t, LeftCrumb x r : bs)  = Just (Node x t r, bs)
+   goUp (t, RightCrumb x l : bs) = Just (Node x l t, bs)
+
+   attach :: Tree a -> Zipper a -> Zipper a
+   attach t (_, bs) = (t, bs)
+
+   modify :: (a -> a) -> Zipper a -> Zipper a
+   modify _ (Empty, bs)      = (Empty, bs)
+   modify f (Node x l r, bs) = (Node (f x) l r, bs)
+
+   topMost :: Zipper a -> Zipper a
+   topMost z@(_, []) = z
+   topMost z         = maybe z topMost (goUp z)
+
+   followPath :: [Dir] -> Zipper a -> Maybe (Zipper a)
+   followPath []     z = Just z
+   followPath (L:ds) z = goLeft z >>= followPath ds
+   followPath (R:ds) z = goRight z >>= followPath ds
+
+   findNode :: Eq a => a -> Tree a -> Maybe (Zipper a)
+   findNode target tree = search (tree, [])
      where
-       go !acc []     = acc
-       go !acc (x:xs) = go (if p x then acc + 1 else acc) xs
-
-   partitionF :: (a -> Bool) -> [a] -> ([a], [a])
-   partitionF p = foldr (\x (ts, fs) -> if p x then (x:ts, fs) else (ts, x:fs)) ([], [])
+       search (Empty, _) = Nothing
+       search z@(Node x _ _, _)
+         | x == target = Just z
+         | otherwise   = case goLeft z >>= search of
+                           Just found -> Just found
+                           Nothing    -> goRight z >>= search
    ```
-3. **Task 3 — Custom Typeclass & Recursive Type:**
+3. **Rose Tree Zipper (`Day10.hs`):**
    ```haskell
-   data Expr a = Lit Int | Var a | Add (Expr a) (Expr a) | Neg (Expr a)
-     deriving (Show, Eq)
+   goDownFirst :: RoseZipper a -> Maybe (RoseZipper a)
+   goDownFirst (Rose _ [], _)      = Nothing
+   goDownFirst (Rose x (c:cs), bs) = Just (c, RoseCrumb x [] cs : bs)
 
-   instance Functor Expr where
-     fmap _ (Lit n)   = Lit n
-     fmap f (Var x)   = Var (f x)
-     fmap f (Add l r) = Add (fmap f l) (fmap f r)
-     fmap f (Neg e)   = Neg (fmap f e)
+   goRightSibling :: RoseZipper a -> Maybe (RoseZipper a)
+   goRightSibling (t, RoseCrumb p ls (r:rs) : bs) =
+     Just (r, RoseCrumb p (t:ls) rs : bs)
+   goRightSibling _ = Nothing
 
-   foldExpr :: (Int -> b) -> (a -> b) -> (b -> b -> b) -> (b -> b -> b) -> Expr a -> b
-   foldExpr fLit fVar fAdd fNeg = go
-     where
-       go (Lit n)   = fLit n
-       go (Var x)   = fVar x
-       go (Add l r) = fAdd (go l) (go r)
-       go (Neg e)   = fNeg (go e)
-
-   countVars :: Expr a -> Int
-   countVars = foldExpr (const 0) (const 1) (+) id
+   goUpRose :: RoseZipper a -> Maybe (RoseZipper a)
+   goUpRose (_, []) = Nothing
+   goUpRose (t, RoseCrumb p ls rs : bs) =
+     Just (Rose p (reverse ls ++ [t] ++ rs), bs)
    ```
-4. **Task 4 — Binary Trees & HOFs:**
+4. **Custom `(:-)` Pipeline:**
    ```haskell
-   data Tree a = Empty | Node a (Tree a) (Tree a) deriving (Show, Eq)
+   (:-) :: a -> (a -> b) -> b
+   x :- f = f x
+   infixl 1 :-
 
-   foldTree :: (a -> b -> b -> b) -> b -> Tree a -> b
-   foldTree _ v Empty        = v
-   foldTree f v (Node x l r) = f x (foldTree f v l) (foldTree f v r)
-
-   treeToList :: Tree a -> [a]
-   treeToList = foldTree (\x l r -> l ++ [x] ++ r) []
-
-   -- Direct top-down recursion is clearer because remaining sum flows downward:
-   hasPathSum :: Int -> Tree Int -> Bool
-   hasPathSum _ Empty                     = False
-   hasPathSum target (Node x Empty Empty) = target == x
-   hasPathSum target (Node x l r)         =
-     hasPathSum (target - x) l || hasPathSum (target - x) r
+   examplePipeline :: Tree Int -> Maybe (Tree Int)
+   examplePipeline t =
+     fmap (fst . topMost . modify (+ 100))
+       ((t, []) :- (`maybe` goLeft) Nothing)  -- or: Just (t, []) >>= goLeft >>= goRight
    ```
-5. **Task 5 — Tree Zipper:**
+   *(More idiomatically with `Maybe`: `Just (t, []) >>= goLeft >>= goRight`.)*
+5. **Debug the Broken Code Fix:**
+   - `LeftCrumb x r` must reconstruct `Node x t r` (not `Node x r t`, which swaps left and right children!).
+   - Add `goUpFixed (_, []) = Nothing` to handle the root and satisfy `-Wall`.
    ```haskell
-   updateAtPath :: [Char] -> (a -> a) -> Tree a -> Maybe (Tree a)
-   updateAtPath path f tree = fst . topMost . modify f <$> walk path (tree, [])
-     where
-       walk []       z = Just z
-       walk ('L':ds) z = goLeft z >>= walk ds
-       walk ('R':ds) z = goRight z >>= walk ds
-       walk _        _ = Nothing
+   goUpFixed :: Zipper a -> Maybe (Zipper a)
+   goUpFixed (_, [])                  = Nothing
+   goUpFixed (t, LeftCrumb x r : bs)  = Just (Node x t r, bs)
+   goUpFixed (t, RightCrumb x l : bs) = Just (Node x l t, bs)
    ```
-
-**Alternative Solutions (Direct Recursion, without `span`/`zip3`/`foldr`/`foldExpr`/`foldTree`/`>>=`/`<$>`):**
-```haskell
-runsRec :: Eq a => [a] -> [[a]]
-runsRec []     = []
-runsRec (x:xs) = go x [x] xs
-  where
-    go _   grp [] = [grp]
-    go cur grp (y:ys)
-      | y == cur  = go cur (y : grp) ys
-      | otherwise = grp : go y [y] ys
-
-localMaximaRec :: Ord a => [a] -> [a]
-localMaximaRec (a:b:c:rest)
-  | b > a && b > c = b : localMaximaRec (b:c:rest)
-  | otherwise      = localMaximaRec (b:c:rest)
-localMaximaRec _   = []
-
-partitionRec :: (a -> Bool) -> [a] -> ([a], [a])
-partitionRec _ [] = ([], [])
-partitionRec p (x:xs)
-  | p x       = (x : ts, fs)
-  | otherwise = (ts, x : fs)
-  where (ts, fs) = partitionRec p xs
-
-countVarsRec :: Expr a -> Int
-countVarsRec (Lit _)   = 0
-countVarsRec (Var _)   = 1
-countVarsRec (Add l r) = countVarsRec l + countVarsRec r
-countVarsRec (Neg e)   = countVarsRec e
-
-treeToListRec :: Tree a -> [a]
-treeToListRec Empty        = []
-treeToListRec (Node x l r) = treeToListRec l ++ [x] ++ treeToListRec r
-
-updateAtPathRec :: [Char] -> (a -> a) -> Tree a -> Maybe (Tree a)
-updateAtPathRec path f tree = walk path (tree, [])
-  where
-    walk [] (Node x l r, bs) = Just (fst (topMost (Node (f x) l r, bs)))
-    walk [] (Empty, _)       = Nothing
-    walk ('L':ds) z = case goLeft z of
-      Nothing -> Nothing
-      Just z' -> walk ds z'
-    walk ('R':ds) z = case goRight z of
-      Nothing -> Nothing
-      Just z' -> walk ds z'
-    walk _ _ = Nothing
-```
 
 </details>

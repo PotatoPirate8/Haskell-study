@@ -1,148 +1,145 @@
-[← Previous: Day 17](day-17.md) | [Index](../README.md) | [Next: Day 19 →](day-19.md)
+[← Day 17](day-17.md) | [Index](../README.md) | [Day 19 →](day-19.md)
 
-# Day 18 — Implementing Beta Reduction & Evaluation
+# Day 18 — Evaluation Strategies (CBV/CBN), Laziness, Streams & `($!)`
 
-- **Phase:** 4 — Interpreters, I/O, Parsing, Applicatives & Monads
-- **Syllabus:** Week 8 (Lectures 22–24, Lab 15–16)
-- **Topics:** Implementing Beta Reduction, Implementing Evaluation
+- **Phase:** 4 — Proofs, Laziness, Lambda Calculus, CEK Machine, I/O & Monoids
+- **Syllabus:** Week 11 (`Haskell_Lecture_28.pdf`, `Haskell_Lecture_29.pdf`)
+- **Slides & PDFs:** [Haskell_Lecture_28.pdf](../slides/Week%2011%20Lectures/Haskell_Lecture_28.pdf), [Haskell_Lecture_29.pdf](../slides/Week%2011%20Lectures/Haskell_Lecture_29.pdf)
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) (§9.1)
 - **Target Time:** 2 hours
 
 ---
 
 ## 1. Reading Material
 
-- **Course Notes:** Week 8 Lectures 22–24 (Implementing Beta Reduction, Implementing Evaluation) & Lab 15–16 (*Interpreters*).
+- **Course Notes:** [Haskell_Lecture_28.pdf](../slides/Week%2011%20Lectures/Haskell_Lecture_28.pdf) (*Evaluation, Reduction & Lambda Expressions*) and [Haskell_Lecture_29.pdf](../slides/Week%2011%20Lectures/Haskell_Lecture_29.pdf) (*Call-by-Value, Call-by-Name, Laziness & Strictness*).
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md §9.1](../SYNTAX_AND_TECHNIQUES.md#91-redexes-cbv-cbn--lazy-evaluation-w11-l28l29).
 - **Supplementary Reading (Optional):**
-  - Pierce, *Types and Programming Languages* (TAPL), Ch. 5 & Ch. 7 (Untyped Lambda Calculus implementation concepts).
+  - *Programming in Haskell* (Hutton, 2nd ed.): Ch. 15 (*Lazy Evaluation*).
 
 ---
 
 ## 2. How It Works
 
-### AST for Lambda Terms
-```haskell
-type Name = String
+### Redexes & No Reduction Under $\lambda$
+- **Redex** (*reducible expression*): a function applied to an argument expression.
+  - **Innermost redex:** contains **no** other redex inside it.
+  - **Outermost redex:** is **not** contained inside any other redex.
+  - **Leftmost / Rightmost:** breaks ties when multiple innermost or outermost redexes exist (e.g., `(1 + 2) * (3 + 4)` has two innermost redexes).
+- **No reduction under $\lambda$:** Redexes inside a lambda body (`\x -> 1 + 2` or `\x -> add 5 x`) are **not** reduced until the lambda is applied. A $\lambda$-abstraction is already a **terminated (suspended / thunked) value**.
 
-data Term
-  = Var Name
-  | Lam Name Term
-  | App Term Term
-  deriving (Show, Eq)
+### Call-by-Value (CBV) vs Call-by-Name (CBN) vs Lazy Evaluation
+| Strategy | Redex Selection | Termination (`fst (0, inf)`) | Sharing |
+|---|---|---|---|
+| **CBV** (C, Java, Python, OCaml) | Leftmost **innermost** (no reduction under $\lambda$) | **Diverges** (evaluates `inf` before calling `fst`) | Argument evaluated once before call |
+| **CBN** | Leftmost **outermost** (no reduction under $\lambda$) | **Terminates** (`0`) | **Recomputes** duplicated args (e.g. `replicate 10 (pi^2)`) |
+| **Lazy Evaluation** (Haskell) | **CBN + Graph Reduction** | **Terminates** (`0`) | Substitutes **shared pointers**; each thunk evaluated **at most once** |
+
+### Infinite Lists & Modularity
+Because Haskell is lazy, producers and consumers decouple cleanly:
+```haskell
+ones :: [Int]
+ones = 1 : ones
+
+-- Sieve of Eratosthenes:
+sieve :: [Int] -> [Int]
+sieve (p:xs) = p : sieve [x | x <- xs, x `mod` p /= 0]
+sieve []     = []
+
+primes :: [Int]
+primes = sieve [2..]
+```
+Consume infinite lists with `head`, `take`, or `takeWhile` (never `filter (< 100) primes`, which searches forever after passing `100`!).
+
+### Thunk Space Leaks & Strict Application `($!)`
+In lazy tail recursion:
+```haskell
+sumLazy :: Int -> [Int] -> Int
+sumLazy acc []     = acc
+sumLazy acc (x:xs) = sumLazy (acc + x) xs
+```
+`sumLazy 0 [1,2,3]` does **not** add eagerly—it builds a huge thunk chain `((0 + 1) + 2) + 3` on the heap!
+**Strict application `($!)`** forces **WHNF** (Weak Head Normal Form—top-level constructor/number evaluation) of its RHS before calling the function:
+- `(f $! x) y` forces `x`
+- `(f x) $! y` forces `y`
+- `(f $! x) $! y` forces both `x` and `y`
+
+```haskell
+sumStrict :: Int -> [Int] -> Int
+sumStrict acc []     = acc
+sumStrict acc (x:xs) = (sumStrict $! (acc + x)) xs
 ```
 
-### Free Variables & Capture-Avoiding Substitution
-To implement $e_1[x := e_2]$ safely, there are **three cases for `Lam y body`**:
-1. `y == x`: `x` is shadowed by `Lam y`, so do **not** substitute inside `body`!
-2. `y /= x` and `y` is **not** free in `e_2`: safe to substitute directly in `body`.
-3. `y /= x` and `y` **is** free in `e_2`: **variable capture risk!** Generate a fresh name `y'` not in `freeVars e_2 ++ freeVars body`, rename `y -> y'` in `body`, then substitute.
-
-```haskell
-freeVars :: Term -> [Name]
-freeVars (Var x)     = [x]
-freeVars (Lam x t)   = filter (/= x) (freeVars t)
-freeVars (App t1 t2) = freeVars t1 ++ freeVars t2
-
-freshName :: [Name] -> Name -> Name
-freshName used base = head [n | n <- candidates, n `notElem` used]
-  where candidates = base : [base ++ show i | i <- [(1::Int)..]]
-
-subst :: Name -> Term -> Term -> Term
-subst x s (Var y)
-  | y == x    = s
-  | otherwise = Var y
-subst x s (App t1 t2) = App (subst x s t1) (subst x s t2)
-subst x s (Lam y body)
-  | y == x                 = Lam y body
-  | y `notElem` freeVars s = Lam y (subst x s body)
-  | otherwise              = Lam y' (subst x s (subst y (Var y') body))
-      where y' = freshName (freeVars s ++ freeVars body ++ [x]) y
+### Inspecting Thunks in GHCi with `:sprint`
+`:sprint expr` prints what has been evaluated so far without forcing thunks (`_` denotes an unevaluated thunk):
+```ghci
+> let xs = map (*2) [1,2,3 :: Int]
+> :sprint xs
+xs = _
+> head xs
+2
+> :sprint xs
+xs = 2 : _
 ```
 
-### Single-Step Evaluation: CBN vs CBV
-```haskell
--- Call-by-Name single step (outermost redex first, does not reduce under Lam)
-stepCBN :: Term -> Maybe Term
-stepCBN (App (Lam x body) arg) = Just (subst x arg body)
-stepCBN (App t1 t2) = case stepCBN t1 of
-  Just t1' -> Just (App t1' t2)
-  Nothing  -> Nothing
-stepCBN _ = Nothing
-
--- Call-by-Value single step (reduce argument to a value before substituting)
-isValue :: Term -> Bool
-isValue (Lam _ _) = True
-isValue (Var _)   = True
-isValue _         = False
-
-stepCBV :: Term -> Maybe Term
-stepCBV (App (Lam x body) arg)
-  | isValue arg = Just (subst x arg body)
-stepCBV (App t1 t2)
-  | not (isValue t1) = (\t1' -> App t1' t2) <$> stepCBV t1
-  | otherwise        = App t1 <$> stepCBV t2
-stepCBV _ = Nothing
-
-evalSteps :: (Term -> Maybe Term) -> Term -> Term
-evalSteps step t = maybe t (evalSteps step) (step t)
-```
-
-### Common Pitfalls
-- **Forgetting `freeVars body` when picking `y'`:** If `y'` already appears free inside `body`, renaming `y` to `y'` captures that inner variable! Always include both `freeVars s` and `freeVars body` in `used`.
-- **Infinite loops in `evalSteps`:** Test with a bounded `takeSteps :: Int -> (Term -> Maybe Term) -> Term -> [Term]` helper so non-terminating terms like `Omega` don't hang GHCi!
-
-### Key Tricks for Today's Practice
-- **Full $\beta$-reduction (`stepNormal`):** Start with `stepCBN`, then add two fallbacks: if `t1` in `App t1 t2` cannot step, step `t2` (`App t1 <$> stepNormal t2`); and if the whole term is `Lam x body`, step inside the body (`Lam x <$> stepNormal body`).
-- **Bounded trace printer (`traceEval`):** Stop cleanly when step budget hits `0` *or* `step t == Nothing`, returning `[prettyTerm t]` on the last step so infinite loops like `Omega` print `n` steps without hanging.
-- **Decoding Church numerals:** Add `Lit Int` and `Succ` primitives (with `stepNormal (App Succ (Lit n)) = Just (Lit (n + 1))`), then apply any Church numeral `n` to `Succ` and `Lit 0` (`App (App n Succ) (Lit 0)`) to reduce it straight to `Lit k`!
+### Key Tricks & Pitfalls
+- **Evaluating an infinite list directly in GHCi:** Typing `ones` or `primes` in GHCi invokes `show` across every element and hangs until `Ctrl + C`. Always wrap in `take n`.
+- **`($!)` forces only WHNF, not deep elements:** `(id $! [1 + 2, 3 + 4])` only forces the outer `(:)` constructor (`(1 + 2) : _`), not `1 + 2` inside the list!
+- **Two-argument strict call parentheses:** Write `(sumStrict $! (acc + x)) xs`, **not** `sumStrict $! (acc + x) xs` (which tries to apply `(acc + x)` as a function to `xs`!).
+- **Monotonic infinite streams (`takeWhile` vs `filter`):** `takeWhile (< 10000) primes` terminates; `filter (< 10000) primes` loops forever.
 
 ---
 
 ## 3. Practice Questions
 
-> **Starter File:** [Day18.hs](../practise/Day18.hs) | **Run Tests:** `./tests/run_day.sh 18`
+> **Starter File:** [Day15.hs](../practise/Day15.hs) | **Run Tests:** `./tests/run_day.sh 15` (**Direct Match**)
 
-0. **Predict Before Running:**
-   - Does `stepCBN` reduce `Lam "x" (App (Lam "y" (Var "y")) (Var "x"))`? What about `stepNormal`?
-   - What happens if `freshName` only checks `freeVars s` and forgets `freeVars body`?
+0. **Predict Before Running:** Without opening GHCi, predict:
+   - Given `inf = 1 + inf` and `square x = x * x`, trace `square (1 + 2)` under **CBV** vs **CBN** vs **Lazy (Graph Reduction)** (how many times is `1 + 2` evaluated in each?).
+   - In `let xs = [1..5 :: Int]` followed by `xs !! 2`, what does `:sprint xs` show if `xs` is polymorphic vs monomorphic `:: [Int]`?
+   - What happens if you evaluate `head ((\x -> 1 : inf) (error "boom"))` in Haskell?
    <details>
    <summary>Prediction Answers</summary>
 
-   - `stepCBN` returns `Nothing` (it does not reduce under `Lam`); `stepNormal` steps to `Just (Lam "x" (Var "x"))`.
-   - In `(λy. y1 x)[x := y]`, `y1` is not in `freeVars (Var "y")`, so picking `y' = "y1"` would accidentally capture the free `y1` already inside `body`!
+   - **CBV:** `square (1 + 2)` $\to$ `square 3` $\to$ `3 * 3` $\to$ `9` (`1 + 2` evaluated **once**). **CBN:** `square (1 + 2)` $\to$ `(1 + 2) * (1 + 2)` $\to$ `3 * (1 + 2)` $\to$ `3 * 3` $\to$ `9` (`1 + 2` evaluated **twice**). **Lazy:** `square (1 + 2)` $\to$ `p * p` where `p = 1 + 2`, forced once to `3`, shared $\to$ `3 * 3` $\to$ `9` (evaluated **once**).
+   - Polymorphic values (`Num a => [a]`) hide a dictionary argument and often stay `_` in `:sprint`; with explicit `:: [Int]`, `xs !! 2` forces spine cells up to index 2 (`_ : _ : _ : _`), leaving elements unevaluated (`_ : _ : 3 : _` if index 2 wasn't printed? Wait: `xs !! 2` returns `3` and GHCi prints `3`, so `xs = _ : _ : 3 : _`!).
+   - Returns `1`: the lambda ignores `x` (`error "boom"` is never forced) and `head` only forces the first cons cell `1 : _`, never touching `inf`.
 
    </details>
 
-1. **Substitution Unit Tests:** Test `subst` on:
-   - `(λy. x y)[x := y]` (must rename `y` to `y1`, yielding `Lam "y1" (App (Var "y") (Var "y1"))`!).
-   - `(λx. x)[x := y]` (must stay `Lam "x" (Var "x")`).
-2. **Normal Order Full Reduction:** Write `stepNormal :: Term -> Maybe Term` that *does* reduce inside `Lam` bodies (full $\beta$-reduction to normal form) and compare it with `stepCBN` and `stepCBV`.
-3. **Trace Printer:** Write `prettyTerm :: Term -> String` and `traceEval :: Int -> (Term -> Maybe Term) -> Term -> [String]` to print up to `n` reduction steps cleanly.
-4. **Church Numerals in Code:** Represent `zero`, `succ`, `add`, and `toInt` (by applying a numeral to `(+1)` / an `Int` constructor if you add `Lit Int | Succ` to `Term`) and test `add two three` with your evaluator!
-5. **Debug the Broken Code:** Why does this `subst` fail on `(λy. y y1 x)[x := y]`?
+1. **Infinite Streams & Infinite Trees (`Day15.hs`):** Implement:
+   - `iterate' :: (a -> a) -> a -> [a]`
+   - `sqroot :: Double -> Double` (Heron/Newton iteration $x_{k+1} = (x_k + n / x_k)/2$ starting at `1.0`, stopping when consecutive approximations differ by $< 10^{-12}$)
+   - `infTree :: Tree (Int, Int)` (root `(0, 0)`, left child increments first coordinate `(l + 1, r)`, right child increments second `(l, r + 1)`)
+   - `cutTree :: Int -> Tree a -> Tree a` (cuts depth at `n`: `cutTree 0 _ = Empty`).
+2. **Hand-Trace CBV vs CBN (Written Drill):** Let `f x y = if x == 0 then 0 else y` and `loop = 1 + loop`. Write out the step-by-step reduction of `f (2 - 2) loop` under **CBV** and **CBN**.
+3. **`:sprint` & `($!)` Lab (GHCi Drill):** Define `sumLazy` and `sumStrict` using `($!)`, run `:set +s` in GHCi on `[1..1000000 :: Int]`, and inspect `let ys = map (+1) [1,2,3 :: Int]` with `:sprint ys` before and after `length ys` vs `ys !! 1`.
+4. **Debug the Broken Code:** Fix the two bugs below (`($!)` precedence bug + infinite `filter` bug):
    ```haskell
-   substBad x s (Lam y body)
-     | y == x                 = Lam y body
-     | y `notElem` freeVars s = Lam y (substBad x s body)
-     | otherwise              = Lam y' (substBad x s (substBad y (Var y') body))
-         where y' = freshName (freeVars s) y
+   sumBad :: Int -> [Int] -> Int
+   sumBad acc []     = acc
+   sumBad acc (x:xs) = sumBad $! (acc + x) xs
+
+   primesUnder100 :: [Int]
+   primesUnder100 = filter (< 100) primes
    ```
-   <details>
-   <summary>Debug Fix</summary>
-
-   - `freshName (freeVars s) y` ignores `freeVars body`, so `y' = "y1"` collides with `y1` in `body`! Pass `freeVars s ++ freeVars body ++ [x]`.
-
-   </details>
-
-- **Edge Cases to Test:** Shadowing `(λx. x)[x := y]`, capture avoidance `(λy. x y)[x := y]`, `stepCBN` discarding `Omega`, and bounded `traceEval` on `Omega`.
+- **Edge Cases to Test:** `cutTree 0 infTree` and `cutTree (-1) infTree` (`Empty`); `sqroot 9` and `sqroot 2`; `take 0 ones`.
 
 <details>
 <summary>GHCi Verification Checks</summary>
 
 ```ghci
-> subst "x" (Var "y") (Lam "y" (App (Var "x") (Var "y")))
-Lam "y1" (App (Var "y") (Var "y1"))
-> evalSteps stepCBN (App (Lam "x" (Var "z")) (App (Lam "w" (App (Var "w") (Var "w"))) (Lam "w" (App (Var "w") (Var "w")))))
-Var "z"
+> :l practise/Day15.hs
+> take 10 fibs
+[0,1,1,2,3,5,8,13,21,34]
+> take 8 primes
+[2,3,5,7,11,13,17,19]
+> take 5 (iterate' (*2) (1 :: Int))
+[1,2,4,8,16]
+> abs (sqroot 2 - sqrt 2) < 1e-8
+True
+> cutTree 2 infTree
+Node (0,0) (Node (1,0) Empty Empty) (Node (0,1) Empty Empty)
 ```
 
 </details>
@@ -150,82 +147,49 @@ Var "z"
 <details>
 <summary>Solutions</summary>
 
-1. **Substitution Unit Tests:**
+1. **`Day15.hs`:**
    ```haskell
-   -- (λy. x y)[x := y]
-   -- y is free in Var "y", so y is renamed to y1:
-   -- subst "x" (Var "y") (Lam "y" (App (Var "x") (Var "y")))
-   -- == Lam "y1" (App (Var "y") (Var "y1"))
+   iterate' :: (a -> a) -> a -> [a]
+   iterate' f x = x : iterate' f (f x)
 
-   -- (λx. x)[x := y]
-   -- outer "x" shadows substituted "x", so body is unchanged:
-   -- subst "x" (Var "y") (Lam "x" (Var "x"))
-   -- == Lam "x" (Var "x")
+   sqroot :: Double -> Double
+   sqroot n = converge (iterate' next 1.0)
+     where
+       next x = (x + n / x) / 2
+       converge (x:y:ys)
+         | abs (x - y) < 1e-12 = y
+         | otherwise           = converge (y:ys)
+       converge [x] = x
+       converge []  = 0
+
+   infTree :: Tree (Int, Int)
+   infTree = build (0, 0)
+     where
+       build (l, r) = Node (l, r) (build (l + 1, r)) (build (l, r + 1))
+
+   cutTree :: Int -> Tree a -> Tree a
+   cutTree n _ | n <= 0 = Empty
+   cutTree _ Empty      = Empty
+   cutTree n (Node x l r) = Node x (cutTree (n - 1) l) (cutTree (n - 1) r)
    ```
-2. **Normal Order Full Reduction (`stepNormal`):**
+2. **CBV vs CBN Trace (`f (2 - 2) loop`):**
+   - **CBV** (leftmost innermost): `f (2 - 2) loop` $\to$ `f 0 loop` $\to$ `f 0 (1 + loop)` $\to$ `f 0 (1 + (1 + loop))` $\to \dots$ (**diverges**).
+   - **CBN** (leftmost outermost): `f (2 - 2) loop` $\to$ `if (2 - 2) == 0 then 0 else loop` $\to$ `if 0 == 0 then 0 else loop` $\to$ `if True then 0 else loop` $\to$ `0` (**terminates**).
+3. **`sumStrict` & `:sprint`:**
    ```haskell
-   stepNormal :: Term -> Maybe Term
-   stepNormal (App (Lam x body) arg) = Just (subst x arg body)
-   stepNormal (App t1 t2) = case stepNormal t1 of
-     Just t1' -> Just (App t1' t2)
-     Nothing  -> App t1 <$> stepNormal t2
-   stepNormal (Lam x body) = Lam x <$> stepNormal body
-   stepNormal _            = Nothing
-   -- Unlike stepCBN, stepNormal reduces inside Lam bodies (e.g., λx. (λy. y) x -> λx. x),
-   -- and unlike stepCBV, it reduces the outermost redex before evaluating arguments.
+   sumStrict :: Int -> [Int] -> Int
+   sumStrict acc []     = acc
+   sumStrict acc (x:xs) = (sumStrict $! (acc + x)) xs
    ```
-3. **Trace Printer:**
+   In GHCi: `length ys` forces only the list spine (`[_ , _ , _]`), whereas `ys !! 1` prints `3` so `:sprint ys` shows `ys = [_ , 3, _]`.
+4. **Debug Fixes:**
    ```haskell
-   prettyTerm :: Term -> String
-   prettyTerm (Var x)     = x
-   prettyTerm (Lam x t)   = "(λ" ++ x ++ ". " ++ prettyTerm t ++ ")"
-   prettyTerm (App t1 t2) = "(" ++ prettyTerm t1 ++ " " ++ prettyTerm t2 ++ ")"
+   sumFixed :: Int -> [Int] -> Int
+   sumFixed acc []     = acc
+   sumFixed acc (x:xs) = (sumFixed $! (acc + x)) xs
 
-   traceEval :: Int -> (Term -> Maybe Term) -> Term -> [String]
-   traceEval 0 _    t = [prettyTerm t]
-   traceEval n step t = prettyTerm t : case step t of
-     Nothing -> []
-     Just t' -> traceEval (n - 1) step t'
+   primesUnder100Fixed :: [Int]
+   primesUnder100Fixed = takeWhile (< 100) primes
    ```
-4. **Church Numerals in Code:**
-   Extend `Term` with `| Lit Int | Succ`, handle `freeVars` (`[]`), `subst` (unchanged), and add `stepNormal (App Succ (Lit n)) = Just (Lit (n + 1))`:
-   ```haskell
-   cZero, cSucc, cAdd, cTwo, cThree :: Term
-   cZero  = Lam "f" (Lam "x" (Var "x"))
-   cSucc  = Lam "n" (Lam "f" (Lam "x" (App (Var "f") (App (App (Var "n") (Var "f")) (Var "x")))))
-   cAdd   = Lam "m" (Lam "n" (Lam "f" (Lam "x" (App (App (Var "m") (Var "f")) (App (App (Var "n") (Var "f")) (Var "x"))))))
-   cTwo   = App cSucc (App cSucc cZero)
-   cThree = App cSucc cTwo
-
-   toInt :: Term -> Term
-   toInt num = evalSteps stepNormal (App (App num Succ) (Lit 0))
-   -- toInt (App (App cAdd cTwo) cThree) == Lit 5
-   ```
-
-**Alternative Solutions (`freeVars` and `freshName` via Direct Recursion, without `filter`/comprehensions):**
-```haskell
-freeVarsRec :: Term -> [Name]
-freeVarsRec (Var x)     = [x]
-freeVarsRec (App t1 t2) = freeVarsRec t1 ++ freeVarsRec t2
-freeVarsRec (Lam x t)   = removeName x (freeVarsRec t)
-  where
-    removeName _ [] = []
-    removeName n (y:ys)
-      | n == y    = removeName n ys
-      | otherwise = y : removeName n ys
-freeVarsRec _ = []
-
-freshNameRec :: [Name] -> Name -> Name
-freshNameRec used base
-  | not (inList base used) = base
-  | otherwise              = tryIdx 1
-  where
-    inList _ []     = False
-    inList x (y:ys) = x == y || inList x ys
-    tryIdx :: Int -> Name
-    tryIdx i =
-      let cand = base ++ show i
-      in if inList cand used then tryIdx (i + 1) else cand
-```
 
 </details>

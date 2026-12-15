@@ -1,150 +1,180 @@
-[← Previous: Day 15](day-15.md) | [Index](../README.md) | [Next: Day 17 →](day-17.md)
+[← Day 15](day-15.md) | [Index](../README.md) | [Day 17 →](day-17.md)
 
-# Day 16 — Lambda Calculus ($\alpha$, $\beta$, Normal Forms)
+# Day 16 — Checkpoint 2: Weeks 9–10 Graphs & Applicatives Drill
 
-- **Phase:** 3 — Graphs, Proofs, Laziness & Lambda Calculus
-- **Syllabus:** Week 7 (Lectures 19–21, Lab 13–14)
-- **Topics:** Lambda Calculus
-- **Target Time:** 1.5–2 hours
+- **Phase:** 3 — Graphs & Applicatives
+- **Syllabus:** Weeks 9–10 Integration (`Lectures 24–26`, Graph PDFs, preview of `Sample Question Paper.pdf` Q9–Q10)
+- **Slides & PDFs:** [Haskell_Lecture_24.pdf](../slides/Week%209%20Lectures/Haskell_Lecture_24.pdf), [CYCLIC GRAPH PRACTICE EXAMPLE.pdf](../slides/Week%2010%20Lectures/CYCLIC%20GRAPH%20PRACTICE%20EXAMPLE.pdf), [Haskell_Lecture_25.pdf](../slides/Week%2010%20Lectures/Haskell_Lecture_25.pdf), [Haskell_Lecture_26.pdf](../slides/Week%2010%20Lectures/Haskell_Lecture_26.pdf), [Sample Question Paper.pdf](../slides/Sample%20Question%20Paper/Sample%20Question%20Paper.pdf) (Q9–Q10)
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) (§§5.4, 7.4, 11)
+- **Target Time:** 90 minutes (60 min timed drill + 30 min review & error logging)
 
 ---
 
 ## 1. Reading Material
 
-- **Course Notes:** Week 7 Lectures 19–21 (Lambda Calculus) & Lab 13–14.
-- **Supplementary Reading (Optional):**
-  - Raúl Rojas, *"A Tutorial Introduction to the Lambda Calculus"* (short, classic reference for syntax, free variables, $\alpha/\beta$-conversion, and Church encodings).
+- Review [Day 13](day-13.md), [Day 14](day-14.md), and [Day 15](day-15.md).
+- Skim [SYNTAX_AND_TECHNIQUES.md §5.4](../SYNTAX_AND_TECHNIQUES.md#54-applicative-controlapplicative-w10-l26) and [§7.4](../SYNTAX_AND_TECHNIQUES.md#74-three-graph-representations-w9-l24-w10-l25-cycex-index-inddecomp), then close notes for the timed drill.
 
 ---
 
-## 2. How It Works
+## 2. How It Works — Comparing All 3 Graph Representations & `Applicative`
 
-### Syntax & Precedence Rules (Never Misread Parentheses!)
-Every untyped $\lambda$-term $e$ has one of three forms:
-$$e ::= x \quad \mid \quad \lambda x.\, e \quad \mid \quad e_1\, e_2$$
+### Side-by-Side Comparison on One Graph Problem
+Consider the **Sample Question Paper Q9–Q10** graph:
+> Vertices `0..500`. From every **even** $N < 500$, draw a directed edge $N \to N + 1$. From every **odd** $N$, draw a directed edge $N \to N \text{ `div` } 5$. Decide `isReachable :: Int -> Int -> Bool`.
 
-Two critical conventions:
-1. **Application is left-associative:** $a\, b\, c \equiv ((a\, b)\, c)$.
-2. **Lambda body extends as far right as possible:** $\lambda x.\, x\, y \equiv \lambda x.\, (x\, y)$, **not** $(\lambda x.\, x)\, y$.
-   - Shorthand: $\lambda x\, y.\, e \equiv \lambda x.\, (\lambda y.\, e)$.
+| Approach | How It Is Built | How Cycle Termination Works | Best Use Case |
+|---|---|---|---|
+| **1. Indexed (`Data.Graph` / `Data.Array`)** | `buildG (0, 500) edges` (or `array (0, 500) [...]`) | `Data.Graph.reachable` marks visited vertices internally | Static integer-indexed graphs; fast lookup; Sample Q9 |
+| **2. Cyclic ("Tying the Knot")** | `nodes = [CNode n (nexts n) \| n <- [0..500]]` | Traversal **must** track a `visited :: [Int]` list of IDs | Pointer-like traversal without index lookups; Sample Q10 |
+| **3. Inductive (FGL `Gr a b`)** | `embed` / `(&)` / `(:&)` from `empty` | `match v g` removes `v` and its incident edges from `g'` | Structural recursion (`gmap`, `dfsInd`, `ufold`) |
 
-### Free vs. Bound Variables
-- In $\lambda x.\, e$, all occurrences of $x$ inside $e$ (unless shadowed by an inner $\lambda x$) are **bound**.
-- Variables not enclosed by any matching $\lambda$ are **free** ($FV$):
-  - $FV(x) = \{x\}$
-  - $FV(e_1\, e_2) = FV(e_1) \cup FV(e_2)$
-  - $FV(\lambda x.\, e) = FV(e) \setminus \{x\}$
+Notice the cycle at `0` and `1`:
+`0` is even ($< 500$) $\to 1$; `1` is odd $\to 1 \text{ `div` } 5 = 0$! Without cycle protection (`visited` or `Data.Graph.reachable`), `isReachable 0 2` would loop between `0` and `1` forever!
 
-### Conversions & Variable Capture
-1. **$\alpha$-conversion (renaming bound variables):**
-   $\lambda x.\, x\, z \equiv_\alpha \lambda w.\, w\, z$ (as long as $w$ does not become captured in the body!).
-2. **$\beta$-reduction (function application):**
-   $$(\lambda x.\, e_1)\, e_2 \;\to_\beta\; e_1[x := e_2]$$
-   **Variable capture trap:** Suppose you compute $(\lambda x.\, \lambda y.\, x\, y)\, y$ naively:
-   - *WRONG:* $\lambda y.\, y\, y$ — the free $y$ got captured by $\lambda y$!
-   - *RIGHT:* $\alpha$-rename $\lambda y$ first to fresh $z$: $(\lambda x.\, \lambda z.\, x\, z)\, y \to_\beta \lambda z.\, y\, z$.
-3. **$\eta$-conversion (extensionality):**
-   $\lambda x.\, (f\, x) \equiv_\eta f$ provided $x \notin FV(f)$.
+### Core Lazy Streams & `Applicative` Patterns
+- **`hamming` (Dijkstra's 2-3-5 stream):** `1 : merge (map (*2) hamming) (merge (map (*3) hamming) (map (*5) hamming))` — deduplicating equal heads (`x == y`) prevents duplicates like $6 = 2 \times 3 = 3 \times 2$.
+- **`pascal`:** `iterate (\r -> zipWith (+) (0 : r) (r ++ [0])) [1]` shifts and adds each row to build the next.
+- **`[]` vs `ZipList`:** `(+) <$> [1,2] <*> [10,20]` yields the **4-element** Cartesian product `[11,21,12,22]`; `getZipList $ (+) <$> ZipList [1,2] <*> ZipList [10,20]` yields the **2-element** pairwise sum `[11,22]`.
 
-### Normal Forms & Non-Termination
-- A term with **no $\beta$-redexes** is in **normal form**.
-- **Normal Order Reduction** (leftmost-outermost redex first) is guaranteed by the Church–Rosser / Standardization theorem to reach a normal form if *any* reduction sequence does:
-  - Example: $(\lambda x.\, y)\,\Omega$ where $\Omega = (\lambda w.\, w\, w)(\lambda w.\, w\, w)$:
-    - Applicative order (CBV) reduces $\Omega$ forever.
-    - Normal order reduces $(\lambda x.\, y)\,\Omega \to_\beta y$ in 1 step!
-
-### Key Tricks for Today's Practice
-- **Parenthesizing quickly:** Wrap applications left-to-right first (`a b c` $\rightarrow$ `((a b) c)`), and keep everything after `λx.` inside the lambda's body until a closing `)` stops it.
-- **Same variable name in two subterms:** In `(λx. x y) (λy. x y)`, scopes don't leak sideways! Check free vs. bound *independently* inside each subterm—the left `x` is bound while the right `x` is free.
-- **The capture-avoidance reflex:** Before substituting `[x := arg]` into `λy. body`, check two questions: (1) is `y == x`? (stop—shadowed); (2) is `y ∈ FV(arg)`? If yes, **$\alpha$-rename `λy` to a fresh `λw` first**, then substitute.
-- **Always pick the leftmost-outermost redex for Normal Order:** If an outer `(λx. const) Ω` discards its argument, reduce it *before* touching `Ω`.
+### Key Tricks & Pitfalls
+- **Boundary condition `N = 500` in Q9–Q10:** `500` is even, **not** `< 500`, so `500` has **no outgoing edges**! Writing `if even n then n + 1` without `n < 500` creates an out-of-bounds edge `(500, 501)` that crashes `buildG (0, 500)` or `nodes !! 501`.
+- **Self-loops & short cycles (`0 <-> 1`, `A -> B -> C -> A`):** In `reachable` (`Day17.hs`) and Q10's cyclic traversal, add `v` to `visited` as soon as it is popped/expanded, and skip neighbors already in `visited`.
+- **`pure` for `ZipList`:** Remember `pure x = ZipList (repeat x)` (infinite) so `pure (+) <*> ZipList [1,2,3] <*> ZipList [10,20,30]` does not stop after 1 element.
 
 ---
 
 ## 3. Practice Questions
 
-> **Optional FV Checker:** [Day16.hs](../practise/Day16.hs) | **Run Tests:** `./tests/run_day.sh 16`
+> **Starter File:** [Day17.hs](../practise/Day17.hs) | **Run Tests:** `./tests/run_day.sh 17` (**Partial** — plus Sample Q9–Q10 & `Applicative` drills below) | **Log Errors:** [ERROR_LOG.md](../ERROR_LOG.md)
 
-0. **Predict Before Running:**
-   - Does $\lambda x.\, x\, y$ mean $(\lambda x.\, x)\, y$ or $\lambda x.\, (x\, y)$?
-   - Is $(\lambda x.\, y)\, x$ safe to reduce without $\alpha$-conversion, or does $x$ get captured?
+0. **Predict Before Running:** Without opening GHCi, predict:
+   - In the Sample Q9–Q10 `0..500` graph, what is the path from `25`, and is `isReachable 25 1` `True` or `False`? What about `isReachable 500 1`?
+   - What is `take 10 hamming`?
+   - What is `getZipList $ (,) <$> ZipList [1, 2, 3] <*> pure "ok"`?
    <details>
    <summary>Prediction Answers</summary>
 
-   - $\lambda x.\, (x\, y)$ (a lambda body extends as far right as possible).
-   - Safe without $\alpha$-conversion! Only $\lambda x$ is stripped, leaving $y$ (`y` does not capture free `x`).
+   - `25` (odd) $\to 5$ (odd) $\to 1$ (odd) $\to 0$ (even) $\to 1 \dots$, so `isReachable 25 1` is `True`. `500` has no outgoing edges, so `isReachable 500 1` is `False`.
+   - `[1, 2, 3, 4, 5, 6, 8, 9, 10, 12]`.
+   - `[(1,"ok"), (2,"ok"), (3,"ok")]`.
 
    </details>
 
-1. **Disambiguating Parentheses:** Fully parenthesize:
-   - $\lambda x.\, \lambda y.\, x\, y\, z$
-   - $(\lambda x.\, x\, y)(\lambda z.\, z)\, w$
-2. **Free & Bound Variables:** Find $FV(e)$ and identify every bound vs. free occurrence in:
-   - $\lambda x.\, x\, (\lambda y.\, y\, x\, z)$
-   - $(\lambda x.\, x\, y)\, (\lambda y.\, x\, y)$
-3. **$\beta$-Reduction & Capture Avoidance:** Reduce each term to normal form (showing $\alpha$-conversions explicitly where needed):
-   - $(\lambda x.\, \lambda y.\, x\, (y\, x))\, (\lambda z.\, z)\, a$
-   - $(\lambda x.\, \lambda y.\, x\, y)\, (y\, z)$
-   - $(\lambda f.\, \lambda x.\, f\, (f\, x))\, (\lambda y.\, y + 1)\, 3$
-   - $(\lambda x.\, z)\, ((\lambda w.\, w\, w)(\lambda w.\, w\, w))$ under normal order vs applicative order.
-4. **Church Booleans & Numerals (if covered in lecture):**
-   - Given $\text{TRUE} = \lambda x\, y.\, x$, $\text{FALSE} = \lambda x\, y.\, y$, and $\text{AND} = \lambda p\, q.\, p\, q\, p$, reduce $\text{AND TRUE FALSE}$ and verify it reduces to $\text{FALSE}$.
-5. **Debug the Broken Reduction:** Spot the variable-capture error below:
-   ```text
-     (λx. λy. x y) (y z)
-   →β λy. (y z) y     -- BUG!
+1. **Cycle-Safe Reachability & Lazy Streams (`Day17.hs`):** Implement `reachable :: Eq a => Graph a -> a -> [a]`, `hamming :: [Integer]`, and `pascal :: [[Integer]]`.
+2. **Sample Paper Q9 Preview (`Data.Graph` `0..500`):** In a standalone file `Q9Q10Drill.hs`, build the `0..500` graph using `Data.Graph` (`buildG` and `reachable`) and define `isReachableQ9 :: Int -> Int -> Bool`.
+3. **Sample Paper Q10 Preview (Cyclic `0..500`):** In the same file, build the exact same `0..500` graph using cyclic nodes (`data CNode = CNode Int [CNode]`) tied via lazy list indexing, implement cycle-safe `isReachableQ10 :: Int -> Int -> Bool`, and verify `isReachableQ9 s d == isReachableQ10 s d` across test pairs!
+4. **`Applicative` Contrast (`Maybe` & `ZipList`):** Using `Control.Applicative`, write:
+   - `pairwiseSum :: [Int] -> [Int] -> [Int]` using `ZipList`.
+   - `validatePositive :: [Int] -> Maybe [Int]` using `traverse` (or `sequenceA` + helper `pos n = if n > 0 then Just n else Nothing`).
+5. **Debug the Broken Code:** Find the two bugs in this Q9/Q10 attempt:
+   ```haskell
+   import Data.Graph (buildG, reachable)
+
+   badEdges :: [(Int, Int)]
+   badEdges = [(n, if even n then n + 1 else n `div` 5) | n <- [0..500]]
+
+   badHamming :: [Integer]
+   badHamming = 1 : merge (map (*2) badHamming) (map (*3) badHamming)
+     where
+       merge (x:xs) (y:ys) = if x <= y then x : merge xs (y:ys) else y : merge (x:xs) ys
+       merge xs ys = xs ++ ys
    ```
-   <details>
-   <summary>Debug Fix</summary>
-
-   - `y` is free in `(y z)`, so substituting directly under `λy` captures it. First $\alpha$-rename `λy` to `λw`, giving `λw. (y z) w`.
-
-   </details>
+- **Edge Cases to Test:** `isReachable 500 500` (`True`, trivial 0-step path) vs `isReachable 500 0` (`False`); `isReachable 0 2` (`False`, stuck in `0 <-> 1` cycle); `reachable` on a 3-node cycle; `validatePositive [1, 0, 3]` (`Nothing`).
 
 <details>
-<summary>Quick Answers for Self-Check</summary>
+<summary>GHCi Verification Checks</summary>
 
-- $\text{FV}(\lambda x.\, x\, (\lambda y.\, y\, x\, z)) = \{z\}$
-- $\text{FV}((\lambda x.\, x\, y)\, (\lambda y.\, x\, y)) = \{y, x\}$ (in left subterm $y$ is free; in right subterm $x$ is free!)
-- $(\lambda x.\, \lambda y.\, x\, y)\, (y\, z) \to_\alpha (\lambda x.\, \lambda w.\, x\, w)\, (y\, z) \to_\beta \lambda w.\, (y\, z)\, w$
+```ghci
+> :l practise/Day17.hs
+> let g = [('A',['B']), ('B',['C']), ('C',['A']), ('D',['E']), ('E',[])]
+> reachable g 'A'
+"ABC"
+> take 12 hamming
+[1,2,3,4,5,6,8,9,10,12,15,16]
+> take 5 pascal
+[[1],[1,1],[1,2,1],[1,3,3,1],[1,4,6,4,1]]
+```
 
 </details>
 
 <details>
 <summary>Solutions</summary>
 
-1. **Disambiguating Parentheses:**
-   - $\lambda x.\, \lambda y.\, x\, y\, z \equiv \lambda x.\, (\lambda y.\, ((x\, y)\, z))$
-   - $(\lambda x.\, x\, y)(\lambda z.\, z)\, w \equiv (((\lambda x.\, (x\, y))\, (\lambda z.\, z))\, w)$
+1. **`Day17.hs`:**
+   ```haskell
+   reachable :: Eq a => Graph a -> a -> [a]
+   reachable g start = go [start] []
+     where
+       go [] visited = reverse visited
+       go (v:vs) visited
+         | v `elem` visited = go vs visited
+         | otherwise =
+             let nexts = maybe [] id (lookup v g)
+             in go (nexts ++ vs) (v : visited)
 
-2. **Free & Bound Variables:**
-   - $\lambda x.\, x\, (\lambda y.\, y\, x\, z)$:
-     - Outer `x` (in `x (...)`) and inner `x` (in `y x z`) are **bound** by $\lambda x$; `y` is **bound** by $\lambda y$; `z` is **free**.
-     - $FV = \{z\}$.
-   - $(\lambda x.\, x\, y)\, (\lambda y.\, x\, y)$:
-     - Left subterm: `x` is **bound** by $\lambda x$, `y` is **free**.
-     - Right subterm: `y` is **bound** by $\lambda y$, `x` is **free**.
-     - $FV = \{x, y\}$.
+   hamming :: [Integer]
+   hamming = 1 : merge (map (*2) hamming) (merge (map (*3) hamming) (map (*5) hamming))
+     where
+       merge xs@(x:xt) ys@(y:yt)
+         | x < y     = x : merge xt ys
+         | y < x     = y : merge xs yt
+         | otherwise = x : merge xt yt
+       merge xs [] = xs
+       merge [] ys = ys
 
-3. **$\beta$-Reduction & Capture Avoidance:**
-   - $(\lambda x.\, \lambda y.\, x\, (y\, x))\, (\lambda z.\, z)\, a$
-     - $\to_\beta (\lambda y.\, (\lambda z.\, z)\, (y\, (\lambda z.\, z)))\, a$
-     - $\to_\beta (\lambda z.\, z)\, (a\, (\lambda z.\, z))$
-     - $\to_\beta a\, (\lambda z.\, z)$
-   - $(\lambda x.\, \lambda y.\, x\, y)\, (y\, z)$
-     - Since $y \in FV(y\, z)$, $\alpha$-rename $\lambda y$ to $\lambda w$:
-     - $\equiv_\alpha (\lambda x.\, \lambda w.\, x\, w)\, (y\, z) \to_\beta \lambda w.\, (y\, z)\, w$
-   - $(\lambda f.\, \lambda x.\, f\, (f\, x))\, (\lambda y.\, y + 1)\, 3$
-     - $\to_\beta (\lambda x.\, (\lambda y.\, y + 1)\, ((\lambda y.\, y + 1)\, x))\, 3$
-     - $\to_\beta (\lambda y.\, y + 1)\, ((\lambda y.\, y + 1)\, 3)$
-     - $\to_\beta (\lambda y.\, y + 1)\, (3 + 1) \to (\lambda y.\, y + 1)\, 4 \to_\beta 4 + 1 = 5$
-   - $(\lambda x.\, z)\, ((\lambda w.\, w\, w)(\lambda w.\, w\, w))$:
-     - *Normal order:* reduces outermost redex first $\to_\beta z$ in 1 step.
-     - *Applicative order:* evaluates argument $\Omega = (\lambda w.\, w\, w)(\lambda w.\, w\, w) \to_\beta \Omega \to_\beta \dots$ (loops forever).
+   pascal :: [[Integer]]
+   pascal = iterate nextRow [1]
+     where
+       nextRow row = zipWith (+) ([0] ++ row) (row ++ [0])
+   ```
+2. **Sample Q9 (`Data.Graph`):**
+   ```haskell
+   import Data.Graph (buildG, reachable)
 
-4. **Church Booleans:**
-   - $\text{AND TRUE FALSE} = (\lambda p\, q.\, p\, q\, p)\, \text{TRUE}\, \text{FALSE}$
-   - $\to_\beta (\lambda q.\, \text{TRUE}\, q\, \text{TRUE})\, \text{FALSE}$
-   - $\to_\beta \text{TRUE}\, \text{FALSE}\, \text{TRUE} = (\lambda x\, y.\, x)\, \text{FALSE}\, \text{TRUE} \to_\beta \text{FALSE}$.
+   q9Edges :: [(Int, Int)]
+   q9Edges =
+     [ (n, if even n then n + 1 else n `div` 5)
+     | n <- [0..500]
+     , not (n == 500 && even n)
+     ]
+
+   isReachableQ9 :: Int -> Int -> Bool
+   isReachableQ9 src dst = dst `elem` reachable (buildG (0, 500) q9Edges) src
+   ```
+3. **Sample Q10 (Cyclic Graph):**
+   ```haskell
+   data CNode = CNode Int [CNode]
+
+   q10Nodes :: [CNode]
+   q10Nodes = [CNode n (nexts n) | n <- [0..500]]
+     where
+       nexts n
+         | even n && n < 500 = [q10Nodes !! (n + 1)]
+         | odd n             = [q10Nodes !! (n `div` 5)]
+         | otherwise         = []
+
+   isReachableQ10 :: Int -> Int -> Bool
+   isReachableQ10 src dst = go [q10Nodes !! src] []
+     where
+       go [] _ = False
+       go (CNode n ns : qs) visited
+         | n == dst         = True
+         | n `elem` visited = go qs visited
+         | otherwise        = go (ns ++ qs) (n : visited)
+   ```
+4. **`Applicative` Contrast:**
+   ```haskell
+   import Control.Applicative (ZipList(..), getZipList)
+
+   pairwiseSum :: [Int] -> [Int] -> [Int]
+   pairwiseSum xs ys = getZipList $ (+) <$> ZipList xs <*> ZipList ys
+
+   validatePositive :: [Int] -> Maybe [Int]
+   validatePositive = traverse (\n -> if n > 0 then Just n else Nothing)
+   ```
+5. **Debug Fixes:**
+   - `badEdges` generates `(500, 501)`, which is outside the `(0, 500)` bounds of `buildG`! Filter `n < 500` for even nodes.
+   - `badHamming` misses `*5` and does `if x <= y` without deduplicating `x == y`, so `6`, `12`, `18`, ... appear multiple times. Add an explicit `x == y` branch `x : merge xt yt`.
 
 </details>

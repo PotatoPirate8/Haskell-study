@@ -1,175 +1,177 @@
-[← Previous: Day 21](day-21.md) | [Index](../README.md) | [Next: Day 23 →](day-23.md)
+[← Day 21](day-21.md) | [Index](../README.md) | [Day 23 →](day-23.md)
 
-# Day 22 — Monadic Parsing
+# Day 22 — `type` vs `newtype` vs `data`, `Monoid` Laws/Instances & `Data.Ix`
 
-- **Phase:** 4 — Interpreters, I/O, Parsing, Applicatives & Monads
-- **Syllabus:** Week 9 (Lectures 25–27, Lab 17–18)
-- **Topics:** Monadic Parsing
-- **Target Time:** 2 hours
+- **Phase:** 4 — Proofs, Laziness, Lambda Calculus, CEK Machine, I/O & Monoids
+- **Syllabus:** Week 12 (Lecture 33)
+- **Slides & PDFs:** [Haskell_Lecture_33.pdf](../slides/Week%2012%20Lectures/Haskell_Lecture_33.pdf)
+- **Master Reference:** [SYNTAX_AND_TECHNIQUES.md](../SYNTAX_AND_TECHNIQUES.md) (§§4.2, 5.1, 5.5)
+- **Target Time:** 1.5–2 hours
 
 ---
 
 ## 1. Reading Material
 
-- **Course Notes:** Week 9 Lectures 25–27 (Monadic Parsing) & Lab 17–18 (*I/O and Parsing in Haskell*).
+- **Course Slides:** [Haskell_Lecture_33.pdf](../slides/Week%2012%20Lectures/Haskell_Lecture_33.pdf) (`type` vs `newtype` vs `data`, `Monoid` class & laws, `[a]`, `Sum`/`Product`, `Any`/`All`, `Ordering`, `Maybe a`, and Slide 27 `Data.Ix` tuple instances).
 - **Supplementary Reading (Optional):**
-  - *Programming in Haskell* (Hutton): Ch. 13 (Monadic Parsing — complete implementation of `Parser` and arithmetic expression parser!).
+  - *Learn You a Haskell for Great Good!* (LYAH): Ch. 11 (*Functors, Applicative Functors and Monoids* — Monoids section).
 
 ---
 
 ## 2. How It Works
 
-### The `Parser` Type
-A parser takes an input `String`, consumes a prefix, and returns either failure (`[]`) or a parsed value paired with the unconsumed remainder `[(a, String)]`:
+### `type` vs `newtype` vs `data`
+Lecture 33 opens by distinguishing Haskell's three type-declaration keywords:
 
+| Keyword | Purpose | Restrictions & Rules | Example |
+|---|---|---|---|
+| `type` | Type **synonym** (alias) | Completely interchangeable with original type (**no** type safety); **cannot** partially apply; **cannot** be recursive | `type IntList = [Int]` |
+| `newtype` | Distinct **wrapper** around an existing type | **Exactly 1 constructor and 1 field**; zero runtime overhead; exists to attach **new typeclass instances** | `newtype CharList = CharList { getCharList :: [Char] }` |
+| `data` | Brand-new **algebraic data type** | **Any** number of constructors and fields; supports sum/product types & recursion | `data Profession = Fighter \| Archer \| Accountant` |
+
+Because `Int` can form a monoid under both `(+)` and `(*)`, and `Bool` can form a monoid under both `(||)` and `(&&)`, `Data.Monoid` uses `newtype` wrappers (`Sum`, `Product`, `Any`, `All`) so each wrapper gets its own `Monoid` instance!
+
+### The `Monoid` Typeclass & Laws (`Data.Monoid`)
+A **monoid** is a concrete type `m` (kind `*`) equipped with an **associative** binary operation and an **identity element**:
 ```haskell
-import Control.Applicative
+import Data.Monoid
 
-newtype Parser a = P (String -> [(a, String)])
-
-parse :: Parser a -> String -> [(a, String)]
-parse (P p) inp = p inp
-
-item :: Parser Char
-item = P (\inp -> case inp of
-  []     -> []
-  (x:xs) -> [(x, xs)])
+class Semigroup m => Monoid m where   -- in GHC 8.4+ / 9.6, Semigroup is a superclass
+  mempty  :: m
+  mappend :: m -> m -> m              -- default: mappend = (<>)
+  mconcat :: [m] -> m
+  mconcat = foldr mappend mempty
 ```
+*(In Lecture 33 slides, `mappend` is taught alongside the modern operator `(<>)`.)*
 
-### Making `Parser` a `Functor`, `Applicative`, `Monad`, and `Alternative`
+**The 3 Monoid Laws** (must hold for every valid instance):
+1. **Left identity:** `mempty <> x == x` (equivalently `mempty \`mappend\` x == x`)
+2. **Right identity:** `x <> mempty == x`
+3. **Associativity:** `(x <> y) <> z == x <> (y <> z)`
+
+> [!NOTE]
+> **GHC 9.6 Superclass Rule:** If you write a custom `instance Monoid MyType`, GHC 9.6 requires `instance Semigroup MyType where (<>) = ...` first, and then `instance Monoid MyType where mempty = ...` (`mappend` defaults to `(<>)`).
+
+### Standard `Monoid` Instances
+
+| Type | `mempty` | `mappend` / `(<>)` | Unwrapper / Key Usage |
+|---|---|---|---|
+| `[a]` | `[]` | `(++)` | Note `instance Monoid [a]`, **not** `Monoid []` (`Monoid` requires kind `*`) |
+| `Sum a` (`Num a =>`) | `Sum 0` | `Sum (x + y)` | `getSum . mconcat . map Sum $ [1,2,3]` $\to$ `6` |
+| `Product a` (`Num a =>`) | `Product 1` | `Product (x * y)` | `getProduct . mconcat . map Product $ [3,4,2]` $\to$ `24` |
+| `Any` | `Any False` | `Any (x \|\| y)` | `getAny . mconcat . map Any $ [False, True]` $\to$ `True` |
+| `All` | `All True` | `All (x && y)` | `getAll . mconcat . map All $ [True, False]` $\to$ `False` |
+| `Ordering` | `EQ` | `LT <> _ = LT`, `EQ <> y = y`, `GT <> _ = GT` | Left-biased tie-breaking (`compare a b <> compare c d`) |
+| `Maybe a` (`Monoid a =>`) | `Nothing` | `Just x <> Just y = Just (x <> y)`; `Nothing` is identity | `Just (Sum 3) <> Just (Sum 4)` $\to$ `Just (Sum 7)` |
+
+### `Data.Ix` (Lecture 33 Slide 27)
+`Data.Ix` maps ordered index ranges (used by `Data.Array` and `Data.Graph`) to contiguous `Int` offsets:
 ```haskell
-instance Functor Parser where
-  fmap g p = P (\inp -> [(g v, out) | (v, out) <- parse p inp])
+class Ord a => Ix a where
+  range   :: (a, a) -> [a]
+  index   :: (a, a) -> a -> Int
+  inRange :: (a, a) -> a -> Bool
 
-instance Applicative Parser where
-  pure v = P (\inp -> [(v, inp)])
-  pg <*> px = P (\inp -> [(g x, out2)
-                         | (g, out1) <- parse pg inp
-                         , (x, out2) <- parse px out1])
-
-instance Monad Parser where
-  p >>= f = P (\inp -> concat [parse (f v) out | (v, out) <- parse p inp])
-
-instance Alternative Parser where
-  empty = P (\_ -> [])
-  p <|> q = P (\inp -> case parse p inp of
-    []  -> parse q inp
-    res -> res)
+rangeSize :: Ix a => (a, a) -> Int
+rangeSize (l, u) = index (l, u) u + 1
 ```
-
-### Derived Primitives & Grammar Rules
-From `item`, `Alternative`, and `Monad`, everything builds cleanly:
-```haskell
-sat :: (Char -> Bool) -> Parser Char
-sat p = do
-  x <- item
-  if p x then return x else empty
-
-char :: Char -> Parser Char
-char c = sat (== c)
-
-string :: String -> Parser String
-string []     = return []
-string (c:cs) = (:) <$> char c <*> string cs
-
-digit :: Parser Char
-digit = sat (`elem` ['0'..'9'])
-
-nat :: Parser Int
-nat = read <$> some digit    -- 'some' = 1 or more (from Alternative)
-
-space :: Parser ()
-space = many (sat (== ' ')) >> return ()
-
-token :: Parser a -> Parser a
-token p = space *> p <* space
-```
-
-### Handling Operator Precedence & Left-Recursion Trap
-Grammar for `+` and `*`:
-- `expr ::= term '+' expr | term` (right-associative)
-- `term ::= factor '*' term | factor`
-- `factor ::= '(' expr ')' | nat`
-
-```haskell
-expr, term, factor :: Parser Int
-expr = do
-  t <- term
-  (do _ <- token (char '+')
-      e <- expr
-      return (t + e)) <|> return t
-
-term = do
-  f <- factor
-  (do _ <- token (char '*')
-      t <- term
-      return (f * t)) <|> return f
-
-factor = (token (char '(') *> expr <* token (char ')'))
-     <|> token nat
-```
-
-### Common Pitfalls
-- **Left recursion causes infinite loops!** Never write `expr = (expr <* char '+') ...` because `expr` calls `expr` before consuming any input! Always consume the lower-precedence `term` first (or use `chainl1`).
-- **`many` vs `some`:** `many p` succeeds on 0 matches (never fails); `some p` requires $\ge 1$ match (`nat` *must* use `some digit`, not `many digit`, otherwise `read ""` crashes!).
-- **Missing imports:** `Control.Applicative (Alternative(..))` is needed for `empty`, `<|>`, `many`, `some`.
+For pairs `(Ix a, Ix b) => Ix (a, b)`:
+- `range ((l, l'), (u, u'))` generates pairs in **row-major** order: `[(i, i') | i <- range (l, u), i' <- range (l', u')]`.
+- `index ((l, l'), (u, u')) (i, i') = index (l, u) i * rangeSize (l', u') + index (l', u') i'`.
+- `inRange ((l, l'), (u, u')) (i, i') = inRange (l, u) i && inRange (l', u') i'`.
 
 ### Key Tricks for Today's Practice
-- **Signed integers (`int`):** Try `(char '-' *> (negate <$> nat)) <|> nat`—notice `<*` / `*>` keeps only the parsed `nat`!
-- **Left-associativity in 6 lines (`chainl1`):** Parse the first operand `a <- p`, then loop in `rest a`: try parsing `(f, b)` via `op` and `p`, recurse `rest (f a b)`, and fall back to `<|> return a`. This handles `10 - 3 - 2 == (10 - 3) - 2 == 5` without left recursion!
-- **Returning an AST instead of `Int`:** Swap the operator constructors `(+)`/`(*)` inside `chainl1` for `Add`/`Mul`, and wrap `nat` with `Val <$> token nat`.
-- **Reusable `sepBy` combinator:** Write `sepBy p sep = ((:) <$> p <*> many (sep *> p)) <|> pure []` once—then comma-separated lists `[1, 2, 3]` and semicolon-separated `key=val` pairs both become 1-liners!
+- **Multi-key sorting in one line with `Ordering`:** Chain `compare` results using `(<>)` or `mconcat`: the first non-`EQ` comparison wins, and ties automatically fall through to the next criterion!
+- **Why `Sum 3 + Sum 4` fails:** `Sum` does **not** implement `Num`; combine `Sum` values with `(<>)` / `mappend`, then unwrap with `getSum`.
+- **Ambiguous `mempty`:** Typing `mempty` alone in GHCi has type `Monoid a => a`. Give a concrete type: `mempty :: [Int]` or `getSum mempty :: Int`.
+- **Single-pass multi-metric aggregation:** Tuples `(m1, m2, ...)` of monoids are automatically monoids (`(Sum x, Product x, Any ..., All ...)`), so `mconcat` computes all four metrics in one pass!
 
 ---
 
 ## 3. Practice Questions
 
-> **Starter File:** [Day22.hs](../practise/Day22.hs) | **Run Tests:** `./tests/run_day.sh 22`
+> **Self-Contained Week 12 Drills** *(No `practise/` stub test applies today.)*
+>
+> [!WARNING]
+> **`practise/Day22.hs` and `tests/TestDay22.hs` are OUT OF SCOPE:** They belong to an older misaligned syllabus covering *Monadic Parsing* (`Parser a`, `Alternative`), which is **not** part of COMP2312 Weeks 1–12. Create a fresh `/tmp/Day22Monoids.hs` (or `MonoidDrills.hs`) and run the self-contained drills below in GHCi with `:set -Wall`.
 
-0. **Predict Before Running:**
-   - What does `parse (many (sat isDigit)) "abc"` return vs `parse (some (sat isDigit)) "abc"`?
-   - Why does `parse expr "10 - 3 - 2"` return `9` instead of `5` if `-` uses right-recursive `expr = term - expr`?
+0. **Predict Before Running:** Without running GHCi, predict the result of:
+   - `LT <> GT` and `EQ <> GT <> LT`
+   - `getAny mempty` and `getAll mempty`
+   - `Just (Sum 3) <> Nothing` and `Just LT <> Just GT`
+   - `range ((1,1), (2,3 :: Int))` and `index ((1,1), (3,4 :: Int)) (2,3)`
    <details>
    <summary>Prediction Answers</summary>
 
-   - `many` succeeds with `[("", "abc")]` (0 matches); `some` fails with `[]` ($\ge 1$ match required).
-   - Right recursion groups `10 - (3 - 2) = 9`, whereas `chainl1` groups `(10 - 3) - 2 = 5`.
+   - `LT <> GT` $\to$ `LT` (leftmost non-`EQ` wins); `EQ <> GT <> LT` $\to$ `GT`.
+   - `getAny mempty` $\to$ `False`; `getAll mempty` $\to$ `True`.
+   - `Just (Sum 3) <> Nothing` $\to$ `Just (Sum {getSum = 3})`; `Just LT <> Just GT` $\to$ `Just LT` (uses `Ordering`'s `Monoid` instance inside `Maybe`).
+   - `range ((1,1), (2,3))` $\to$ `[(1,1),(1,2),(1,3),(2,1),(2,2),(2,3)]`; `index ((1,1), (3,4)) (2,3)` $\to$ `1 * 4 + 2 = 6`.
 
    </details>
 
-1. **Build `Parser.hs` From Scratch:** Type out `Parser`, `item`, `Functor`, `Applicative`, `Monad`, `Alternative`, `sat`, `char`, `string`, `nat`, `int` (supporting negative numbers like `"-42"`), and `token` without copying.
-2. **Extend the Arithmetic Parser:**
-   - Add subtraction `-` and division `/` (**left-associatively!** `10 - 3 - 2` must evaluate to `5`, not `9`—implement `chainl1 :: Parser a -> Parser (a -> a -> a) -> Parser a` to do this cleanly).
-3. **Parse into an AST:** Instead of returning `Int`, parse `"1 + 2 * (3 + 4)"` into `Expr` (`Val Int | Add Expr Expr | Mul Expr Expr`).
-4. **Structured Data Parser:** Write a parser for comma-separated integer lists like `"[1, 2, 3]"` (handling spaces and `[]`), or simple key-value pairs `"age=21; score=95"`.
-5. **Debug the Broken Code:** Spot the infinite loop and the `read ""` crash:
+1. **Multi-Key Sorting with `Ordering`:** Given:
    ```haskell
-   natBad :: Parser Int
-   natBad = read <$> many digit
-
-   exprBad :: Parser Int
-   exprBad = (do e <- exprBad; _ <- char '+'; t <- term; return (e + t)) <|> term
+   data Student = Student { sName :: String, sGrade :: Int, sAge :: Int }
+     deriving (Show, Eq)
    ```
-   <details>
-   <summary>Debug Fix</summary>
+   Use `Data.List.sortBy` and the `Ordering` monoid (`mconcat` or `<>`) to write `sortStudents :: [Student] -> [Student]` sorting by:
+   1. Highest `sGrade` first (descending),
+   2. Youngest `sAge` first (ascending) on grade ties,
+   3. Alphabetical `sName` (ascending) if both grade and age tie.
 
-   - `many digit` matches `""` and calls `read ""` (crash!); use `some digit`.
-   - `exprBad` calls `exprBad` before consuming input (left recursion $\Rightarrow$ infinite loop!). Parse `term` first (or use `chainl1`).
+2. **Tuple Monoid Aggregation (`Sum`, `Product`, `Any`, `All`):** Write `aggStats :: [Int] -> (Int, Int, Bool, Bool)` using `mconcat` (not explicit recursion or separate passes) returning:
+   `(sum of elements, product of elements, any element > 10, all elements > 0)`.
 
-   </details>
+3. **`Maybe` Monoid & Custom `newtype`:**
+   - Write `mergeOptional :: Monoid a => [Maybe a] -> Maybe a` and test it on `[Nothing, Just (Sum 4), Nothing, Just (Sum 6)]`.
+   - Define `newtype MaxInt = MaxInt { getMaxInt :: Int } deriving (Eq, Ord, Show)` with `Semigroup` and `Monoid` instances (using `max` and `minBound`), and verify all **3 Monoid laws** on sample values `MaxInt (-5)`, `MaxInt 0`, `MaxInt 42`.
+   - Explain in 2 sentences why `newtype` is rejected by GHC for `newtype Bad = Bad Int Int`, and why subtraction on `Int` cannot form a lawful `Monoid`.
 
-- **Edge Cases to Test:** Left-associative `10 - 3 - 2 == 5` and `20 / 5 / 2 == 2`, negative ints `"-123abc"`, and empty list `"[]"` in `intListP`.
+4. **`Data.Ix` 2D Grid Indexing:** Using `Data.Ix`, write:
+   - `safeIndex :: Ix a => (a, a) -> a -> Maybe Int` (returns `Nothing` if `not (inRange bounds ix)`, avoiding runtime crash).
+   - `coordTable :: (Int, Int) -> (Int, Int) -> [((Int, Int), Int)]` mapping every `(r, c)` in `range (lo, hi)` to its row-major flat `index`.
+
+5. **Debug the Error:** Fix all compiler/type errors in this broken script (check with `ghc -Wall -Werror`):
+   ```haskell
+   import Data.Monoid
+
+   newtype PairWrap a = PairWrap a a deriving (Show)
+
+   instance Monoid [] where
+     mempty  = []
+     mappend = (++)
+
+   badSum = getSum (Sum (3 :: Int) + Sum (4 :: Int))
+
+   newtype MinInt = MinInt { getMinInt :: Int } deriving (Show)
+   instance Monoid MinInt where
+     mempty = MinInt maxBound
+     mappend (MinInt a) (MinInt b) = MinInt (min a b)
+   ```
+
+- **Edge Cases to Test:**
+  - `aggStats []` returns `(0, 1, False, True)` (note empty `All` is `True` and empty `Product` is `1`!).
+  - `mergeOptional ([] :: [Maybe (Sum Int)])` and `mergeOptional [Nothing, Nothing]` both return `Nothing`.
+  - `safeIndex ((0, 0), (2, 2 :: Int)) (3, 0)` returns `Nothing`; `rangeSize ((1, 1), (0, 5 :: Int))` (inverted bounds—what does `range` return?).
 
 <details>
 <summary>GHCi Verification Checks</summary>
 
 ```ghci
-> parse expr "2 * (3 + 4)"
-[(14,"")]
-> parse int "-123abc"
-[(-123,"abc")]
-> parse (chainl1 (token nat) (token (char '-') *> pure (-))) "10 - 3 - 2"
-[(5,"")]
+:set -Wall
+> sortStudents [Student "Zoe" 85 20, Student "Ali" 90 21, Student "Ben" 90 19, Student "Amy" 90 19]
+[Student {sName = "Amy", sGrade = 90, sAge = 19},Student {sName = "Ben", sGrade = 90, sAge = 19},Student {sName = "Ali", sGrade = 90, sAge = 21},Student {sName = "Zoe", sGrade = 85, sAge = 20}]
+> aggStats [1, 5, 12]
+(18,60,True,True)
+> aggStats []
+(0,1,False,True)
+> mergeOptional [Nothing, Just (Sum (4 :: Int)), Nothing, Just (Sum 6)]
+Just (Sum {getSum = 10})
+> safeIndex ((1, 1 :: Int), (3, 4)) (2, 3)
+Just 6
+> safeIndex ((1, 1 :: Int), (3, 4)) (4, 1)
+Nothing
 ```
 
 </details>
@@ -177,86 +179,83 @@ factor = (token (char '(') *> expr <* token (char ')'))
 <details>
 <summary>Solutions</summary>
 
-1. **Signed Integer Parser (`int`):**
+1. **`sortStudents`:**
    ```haskell
-   int :: Parser Int
-   int = (char '-' *> (negate <$> nat)) <|> nat
+   import Data.List (sortBy)
 
-   symbol :: String -> Parser String
-   symbol s = token (string s)
-   ```
-   *(All core `Parser`, `Functor`, `Applicative`, `Monad`, `Alternative`, `sat`, `char`, `string`, `nat`, `token` definitions are in Section 2.)*
-2. **Left-Associative Arithmetic with `-` and `/` (`chainl1`):**
-   ```haskell
-   chainl1 :: Parser a -> Parser (a -> a -> a) -> Parser a
-   chainl1 p op = p >>= rest
-     where
-       rest a = (do f <- op; b <- p; rest (f a b)) <|> return a
+   data Student = Student { sName :: String, sGrade :: Int, sAge :: Int }
+     deriving (Show, Eq)
 
-   expr, term, factor :: Parser Int
-   expr   = chainl1 term   ((symbol "+" *> pure (+)) <|> (symbol "-" *> pure (-)))
-   term   = chainl1 factor ((symbol "*" *> pure (*)) <|> (symbol "/" *> pure div))
-   factor = (symbol "(" *> expr <* symbol ")") <|> token int
-   ```
-3. **Parse into an `Expr` AST:**
-   ```haskell
-   data Expr = Val Int | Add Expr Expr | Mul Expr Expr deriving (Show, Eq)
-
-   pExpr, pTerm, pFactor :: Parser Expr
-   pExpr   = chainl1 pTerm (symbol "+" *> pure Add)
-   pTerm   = chainl1 pFactor (symbol "*" *> pure Mul)
-   pFactor = (symbol "(" *> pExpr <* symbol ")") <|> (Val <$> token nat)
-   ```
-4. **Structured Data Parsers (`sepBy`):**
-   ```haskell
-   import Data.Char (isLower)
-
-   sepBy :: Parser a -> Parser sep -> Parser [a]
-   sepBy p sep = ((:) <$> p <*> many (sep *> p)) <|> pure []
-
-   intListP :: Parser [Int]
-   intListP = symbol "[" *> sepBy (token int) (symbol ",") <* symbol "]"
-
-   ident :: Parser String
-   ident = token (some (sat isLower))
-
-   kvPairsP :: Parser [(String, Int)]
-   kvPairsP = sepBy ((,) <$> ident <* symbol "=" <*> token int) (symbol ";")
+   sortStudents :: [Student] -> [Student]
+   sortStudents = sortBy (\a b ->
+     mconcat
+       [ compare (sGrade b) (sGrade a)
+       , compare (sAge a)   (sAge b)
+       , compare (sName a)  (sName b)
+       ])
    ```
 
-**Alternative Solutions (Direct Recursive Parsers, without `some`/`many`/`read`/`chainl1`/`sepBy`):**
-```haskell
-import Data.Char (ord)
+2. **`aggStats`:**
+   ```haskell
+   import Data.Monoid (Sum(..), Product(..), Any(..), All(..))
 
-skipSpaces :: Parser ()
-skipSpaces = (char ' ' >> skipSpaces) <|> return ()
+   aggStats :: [Int] -> (Int, Int, Bool, Bool)
+   aggStats xs =
+     let (s, p, a, l) = mconcat
+           [(Sum x, Product x, Any (x > 10), All (x > 0)) | x <- xs]
+     in (getSum s, getProduct p, getAny a, getAll l)
+   ```
 
-natRec :: Parser Int
-natRec = do
-  d <- sat isDigit
-  go (ord d - ord '0')
-  where
-    go acc = (do d <- sat isDigit
-                 go (acc * 10 + (ord d - ord '0')))
-         <|> return acc
+3. **`mergeOptional`, `MaxInt`, & Conceptual Explanations:**
+   ```haskell
+   mergeOptional :: Monoid a => [Maybe a] -> Maybe a
+   mergeOptional = mconcat
 
-sepByRec :: Parser a -> Parser sep -> Parser [a]
-sepByRec p sep = (do x <- p; xs <- rest; return (x : xs)) <|> return []
-  where
-    rest = (do _ <- sep; x <- p; xs <- rest; return (x : xs)) <|> return []
+   newtype MaxInt = MaxInt { getMaxInt :: Int }
+     deriving (Eq, Ord, Show)
 
-exprRec, termRec, factorRec :: Parser Int
-exprRec = termRec >>= rest
-  where
-    rest a = (do _ <- symbol "+"; b <- termRec; rest (a + b))
-         <|> (do _ <- symbol "-"; b <- termRec; rest (a - b))
-         <|> return a
-termRec = factorRec >>= rest
-  where
-    rest a = (do _ <- symbol "*"; b <- factorRec; rest (a * b))
-         <|> (do _ <- symbol "/"; b <- factorRec; rest (a `div` b))
-         <|> return a
-factorRec = (symbol "(" *> exprRec <* symbol ")") <|> token int
-```
+   instance Semigroup MaxInt where
+     MaxInt a <> MaxInt b = MaxInt (max a b)
+
+   instance Monoid MaxInt where
+     mempty = MaxInt minBound
+   ```
+   - *Laws check:* `mempty <> x = MaxInt (max minBound x) = x`, `x <> mempty = MaxInt (max x minBound) = x`, and `max (max a b) c == max a (max b c)`.
+   - *Why `newtype Bad = Bad Int Int` fails:* `newtype` requires **exactly one constructor with one field** so the wrapper can be erased at runtime.
+   - *Why subtraction fails `Monoid` laws:* `(5 - 3) - 2 = 0 /= 4 = 5 - (3 - 2)` (not associative), and `0 - 5 = -5 /= 5` (no left identity).
+
+4. **`Data.Ix` helpers:**
+   ```haskell
+   import Data.Ix (Ix(..))
+
+   safeIndex :: Ix a => (a, a) -> a -> Maybe Int
+   safeIndex bounds ix
+     | inRange bounds ix = Just (index bounds ix)
+     | otherwise         = Nothing
+
+   coordTable :: (Int, Int) -> (Int, Int) -> [((Int, Int), Int)]
+   coordTable lo hi = [(p, index (lo, hi) p) | p <- range (lo, hi)]
+   ```
+
+5. **Debug the Error (Fixed):**
+   - `PairWrap` has 2 fields $\to$ must use `data`, not `newtype` (or wrap a tuple `newtype PairWrap a = PairWrap (a, a)`).
+   - `instance Monoid []` has kind `* -> *` $\to$ write `instance Monoid [a]` (and note `[a]` already has a `Monoid` instance in `Prelude`/`Data.Monoid`, so don't redefine it!).
+   - `Sum` has no `Num` instance $\to$ use `<>` (or `mappend`), not `+`.
+   - `MinInt` needs `instance Semigroup MinInt` in GHC 9.6 before `instance Monoid MinInt`.
+
+   ```haskell
+   data PairWrap a = PairWrap a a deriving (Show)
+
+   goodSum :: Int
+   goodSum = getSum (Sum (3 :: Int) <> Sum (4 :: Int))
+
+   newtype MinInt = MinInt { getMinInt :: Int } deriving (Show)
+
+   instance Semigroup MinInt where
+     MinInt a <> MinInt b = MinInt (min a b)
+
+   instance Monoid MinInt where
+     mempty = MinInt maxBound
+   ```
 
 </details>
