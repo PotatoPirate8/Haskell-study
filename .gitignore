@@ -1,0 +1,56 @@
+# Course slides (heavy PDFs / PPTX)
+slides/
+
+# Haskell / GHC build artifacts
+*.o
+*.hi
+*.dyn_o
+*.dyn_hi
+*.p_o
+*.p_hi
+*.chi
+*.chs.h
+*.hie
+.hie/
+
+# GHC profiling, coverage, and runtime logs
+*.prof
+*.hp
+*.aux
+*.eventlog
+*.tix
+.hpc/
+
+# Compiled binaries
+a.out
+*.exe
+practise/Day[0-9][0-9]
+practise/day[0-9][0-9]
+tests/TestDay[0-9][0-9]
+tests/tutorial
+
+# Cabal / Stack / GHCi / HLS
+dist/
+dist-newstyle/
+.cabal-sandbox/
+cabal.sandbox.config
+cabal.project.local*
+.stack-work/
+.ghc.environment.*
+.ghci_history
+.hls/
+
+# Editors & IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+#*#
+.#*
+
+# OS files
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
